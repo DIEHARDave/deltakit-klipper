@@ -98,6 +98,14 @@ After the power comes back, Mainsail and Fluidd ask whether to continue the prin
 - If the bed cooled down long enough for the part to come loose, resuming won't help.
 - Moonraker's history shows the resumed part as a new job.
 
+**On the S1 and S1 Pro**, the power supply's power-loss signal (`PD3`) is used too, set by `power_loss_pin` in `config/s1.cfg`. When it signals a power loss during a print, Klipper does three things:
+
+1. It marks the checkpoint, so the prompt says the power supply reported it.
+2. It asks Moonraker to shut the core board down cleanly.
+3. It stops at once, so the motors and heaters stop drawing on what's left in the power supply.
+
+The print still resumes from the start of the layer. A signal shorter than 0.05 s is ignored (`power_loss_debounce`). Outside a print, the signal does nothing. `power_loss_host: keep` leaves the core board running. If `PD3` already reads "power lost" when Klipper starts, the signal is ignored and Klipper says so in the console. `printer.t1_power_loss.power_loss_pin` then shows `ignored`.
+
 ## Input shaping
 
 **With the mainboard flashed** (see [The mainboard](#the-mainboard-optional)), upstream Klipper uses the ADXL345 itself: `MEASURING_RESONANCES` homes, runs `SHAPER_CALIBRATE` and saves the result to `printer_upstream.cfg`, as on FLSun's Klipper. `config/adxl.cfg` (`config/s1_adxl.cfg` on the S1s) holds the ADXL345 and `[resonance_tester]` settings from FLSun's `printer.cfg`. It's only included while the mainboard runs newer firmware than FLSun's, since FLSun's firmware can't run it. When the firmware changes either way, Klipper rewrites the includes and asks for a `RESTART`. `SHAPER_CALIBRATE` needs numpy, and none on PyPI or piwheels runs on FLSun's Debian 10, so `wheels/` has one built on a T1 Pro for FLSUN_moonraker's Python 3.13 (`wheels/build_numpy.sh` shows how). `install.sh` installs it, and so does each start of Klipper while the mainboard is flashed and numpy is missing. After flashing FLSun's firmware back, the first start stops with an "MCU Protocol error"; `RESTART` once.
@@ -153,7 +161,7 @@ Calibration macros are FLSun's S1 names: `bed_level_1`, `bed_level_2`, `PID_HOTE
 On top of the [T1 list](#whats-different) (no ADXL345 on FLSun's mainboard firmware, no size calibration, no FLSun bed-mesh adjustments, the two firmware warnings):
 
 - **No self-adapting pressure advance** (`self_adaption_pressure_advance`). Its code is in FLSun's closed library; the fixed `pressure_advance` (0.015) stays.
-- **Power loss:** the S1 has a power-loss detector (`PD3`), which FLSun's Klipper used to save the print as the power went. It isn't used here yet: [power loss recovery](#power-loss-recovery) saves at each layer change, as on the T1. It saves only the inner bed zone's temperature, and resuming heats both zones to it.
+- **Power loss:** the S1's power supply signals a power loss on `PD3`. With FLSun's Klipper, that saved the print and lifted the nozzle as the power went. Here, [power loss recovery](#power-loss-recovery) still resumes from the start of the layer, as on the T1. `PD3` stops the print at once and shuts the core board down cleanly ([below](#power-loss-recovery)). The nozzle isn't lifted. Both bed zones' temperatures are saved and restored.
 - **No pause when a hot bed drops:** FLSun's Klipper paused a print when a bed zone set to 100 °C or more fell below 90 °C. Klipper's own heater checks still stop a heater that can't keep its temperature.
 - **FLSun-only commands are gone:** `F104`, `F107`, `M105 S1`, `LOAD_FUNCTION_SWITCH`. The filament sensors are always on; `SET_FILAMENT_SENSOR` still switches them.
 - FLSun's screen-app features (AI print detection, structured-light calibration) aren't part of Klipper and weren't looked at.

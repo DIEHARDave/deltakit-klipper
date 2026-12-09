@@ -15,6 +15,17 @@
 #
 # The interrupted layer is printed again from its start.
 #
+# The S1 and S1 Pro also have a power-loss signal from the power supply (PD3
+# on the mainboard). With power_loss_pin set, a power cut while printing
+# (the pin active for power_loss_debounce seconds) marks the checkpoint as
+# power-lost, asks Moonraker to shut the host down cleanly (power_loss_host:
+# shutdown) and stops Klipper at once, so the motors and heaters stop
+# drawing on what's left in the power supply. The resume point is still the
+# start of the layer: the file position of the move in progress is
+# unreliable with Klipper's lookahead. If the pin already reads active when
+# Klipper starts, its polarity is wrong for this printer: it's ignored and
+# a warning is logged.
+#
 # This file may be distributed under the terms of the GNU GPLv3 license.
 import json, logging, os, threading
 
@@ -32,6 +43,19 @@ class T1PowerLoss:
         self.lock = threading.Lock()
         self.watch_timer = self.reactor.register_timer(self._watch)
         self.watching = False
+        self.pin = config.get('power_loss_pin', None)
+        self.pin_active = False
+        self.pin_disabled = False
+        self.power_lost = False
+        if self.pin is not None:
+            self.debounce = config.getfloat('power_loss_debounce', 0.05,
+                                            minval=0., maxval=1.)
+            self.host_action = config.getchoice(
+                'power_loss_host', {'shutdown': 'shutdown', 'keep': 'keep'},
+                'shutdown')
+            buttons = printer.load_object(config, 'buttons')
+            buttons.register_buttons([self.pin], self._pin_changed)
+            self.confirm_timer = self.reactor.register_timer(self._confirm)
         # SET_PRINT_STATS_INFO belongs to print_stats; load it first so the
         # command exists to wrap.
         printer.load_object(config, 'print_stats')
@@ -52,6 +76,49 @@ class T1PowerLoss:
         self.print_stats = self.printer.lookup_object('print_stats')
         self.gcode_move = self.printer.lookup_object('gcode_move')
         self.toolhead = self.printer.lookup_object('toolhead')
+        if self.pin is not None:
+            # The MCU reports the pin's state shortly after connecting.
+            self.reactor.register_callback(self._check_polarity,
+                                           self.reactor.monotonic() + 2.)
+
+    # --- the power-loss pin (S1) ----------------------------------------------
+    def _check_polarity(self, eventtime):
+        if self.pin_active:
+            self.pin_disabled = True
+            msg = ("t1_power_loss: power_loss_pin %s reads active with the "
+                   "power on; ignoring it (check its polarity)" % (self.pin,))
+            logging.warning(msg)
+            self.gcode.respond_info(msg.split(': ', 1)[1])
+
+    def _pin_changed(self, eventtime, state):
+        self.pin_active = bool(state)
+        if self.pin_active and not self.pin_disabled and not self.power_lost:
+            self.reactor.update_timer(self.confirm_timer,
+                                      self.reactor.monotonic() + self.debounce)
+
+    def _confirm(self, eventtime):
+        if (not self.pin_active or self.pin_disabled or self.power_lost
+                or self.printer.is_shutdown()):
+            return self.reactor.NEVER
+        stats = self.print_stats.get_status(eventtime)
+        if stats['state'] != 'printing' or not self.state:
+            logging.info("t1_power_loss: power loss signal (not printing)")
+            return self.reactor.NEVER
+        self.power_lost = True
+        logging.warning("t1_power_loss: power loss at file position %s",
+                        self.vsd.get_status(eventtime).get('file_position'))
+        state = dict(self.state, power_lost=True)
+        self.state = state
+        self._write(state, wait=True)
+        if self.host_action == 'shutdown':
+            webhooks = self.printer.lookup_object('webhooks')
+            try:
+                webhooks.call_remote_method('shutdown_machine')
+            except self.printer.command_error:
+                logging.warning("t1_power_loss: Moonraker isn't connected; "
+                                "the host isn't shut down")
+        self.printer.invoke_shutdown("Power loss detected (%s)" % (self.pin,))
+        return self.reactor.NEVER
 
     # --- the checkpoint file --------------------------------------------------
     def _load(self):
@@ -65,7 +132,7 @@ class T1PowerLoss:
             logging.exception("t1_power_loss: ignoring unreadable %s", self.path)
             return None
 
-    def _write(self, state):
+    def _write(self, state, wait=False):
         def write_out():
             with self.lock:
                 try:
@@ -86,6 +153,10 @@ class T1PowerLoss:
                         os.close(dfd)
                 except Exception:
                     logging.exception("t1_power_loss: can't write %s", self.path)
+        if wait:
+            # Power is going: write it now.
+            write_out()
+            return
         # Off the reactor, so a slow eMMC write doesn't stall the print.
         threading.Thread(target=write_out, daemon=True).start()
 
@@ -109,7 +180,7 @@ class T1PowerLoss:
         move = self.gcode_move.get_status(eventtime)
         pos = move['gcode_position']
         heaters = {}
-        for name in ('extruder', 'heater_bed'):
+        for name in ('extruder', 'heater_bed', 'heater_generic HotBed1'):
             obj = self.printer.lookup_object(name, None)
             heaters[name] = obj.get_status(eventtime)['target'] if obj else 0.
         extruder = self.printer.lookup_object('extruder', None)
@@ -130,6 +201,8 @@ class T1PowerLoss:
             'z_offset': move['homing_origin'].z,
             'extruder_target': heaters['extruder'],
             'bed_target': heaters['heater_bed'],
+            # The S1's outer bed zone; 0 on printers without one.
+            'outer_bed_target': heaters['heater_generic HotBed1'],
             'fan_speed': fan.get_status(eventtime)['speed'] if fan else 0.,
             'pressure_advance': (extruder.get_status(eventtime)
                                  .get('pressure_advance', 0.) if extruder else 0.),
@@ -201,7 +274,10 @@ class T1PowerLoss:
 
     def get_status(self, eventtime):
         return {'interrupted': self.interrupted and bool(self.state),
-                'checkpoint': dict(self.state or {})}
+                'checkpoint': dict(self.state or {}),
+                'power_loss_pin': (None if self.pin is None else
+                                   'ignored' if self.pin_disabled else
+                                   'active' if self.pin_active else 'ok')}
 
 
 def load_config(config):
