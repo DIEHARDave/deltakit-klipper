@@ -1,6 +1,6 @@
 # Flashing the T1 Pro mainboard with current Klipper
 
-FLSun ships the T1 Pro's mainboard with Klipper firmware from 2022 (`v0.10.0-439-gdfa5afdf`). Upstream Klipper (FLSUN_klipper) still runs with it, but:
+FLSun ships the T1 Pro's mainboard with Klipper firmware from 2022 (`v0.10.0-439-gdfa5afdf`). Upstream Klipper (DeltaKit Klipper) still runs with it, but:
 
 - every start shows two warnings: the firmware is "missing feature `spi_set_sw_bus`" and "`STEPPER_STEP_BOTH_EDGE`";
 - the ADXL345 can't be used, so `MEASURING_RESONANCES` / `SHAPER_CALIBRATE` don't work.
@@ -40,7 +40,7 @@ on the T1 Pro: the restart for `adxl.cfg`, the firmware version, `PROBE_ACCURACY
 and `MEASURING_RESONANCES`.
 
 **Tested on a real regular T1** by a T1 owner on 2026-11-16
-([FLSUN_Updater#1](https://github.com/DIEHARDave/deltakit-updater/issues/1)):
+([deltakit-updater#1](https://github.com/DIEHARDave/deltakit-updater/issues/1)):
 starting from FLSun's `v1.0.6.3-18-g9d78b20`, `mcu_update.py` recognized the
 board, ran the backup and the no-bootloader install, and went through the rest
 of the checks (`PROBE_ACCURACY`, `MEASURING_RESONANCES`). The printer runs the
@@ -124,7 +124,7 @@ all four printers: Klipper takes the pins from the printer's config.
 
 ## What you need (T1 Pro procedure below)
 
-- A T1 Pro running upstream Klipper through [FLSUN_klipper](../README.md), which needs [FLSUN_moonraker](https://github.com/DIEHARDave/deltakit-moonraker). `sudo ~/FLSUN_klipper/scripts/switch_klipper.sh status` should say `Set up: upstream Klipper`. For a regular T1, use [the no-bootloader procedure above](#the-regular-t1-no-bootloader).
+- A T1 Pro running upstream Klipper through [DeltaKit Klipper](../README.md), which needs [DeltaKit Moonraker](https://github.com/DIEHARDave/deltakit-moonraker). `sudo ~/FLSUN_klipper/scripts/switch_klipper.sh status` should say `Set up: upstream Klipper`. For a regular T1, use [the no-bootloader procedure above](#the-regular-t1-no-bootloader).
 - A **FAT32 microSD card in the mainboard's own slot**. That's not the slot on the printer's Linux board: the mainboard can't see that one. The card used here is 64 GB. MKS bootloaders can be picky about large cards, so if the flash isn't picked up, try one of 32 GB or less.
 - SSH access as `root`, or as `pi` with `sudo`, and access to the printer's power switch.
 - About 30 minutes. The printer can't print during the update.
@@ -182,7 +182,7 @@ The tools it uses, in `../tools/`:
 - `t1_sd_card.py`: lists, reads and writes files on the mainboard's card, without converting them, with read-back checks. It refuses the `Robin_nano*.bin` names.
 - `t1_spi_flash.py`: upstream Klipper's `spi_flash` with the T1 Pro's board definition; this is what writes firmware.
 
-`../wheels/` has numpy for `SHAPER_CALIBRATE`. FLSUN_klipper installs it automatically.
+`../wheels/` has numpy for `SHAPER_CALIBRATE`. DeltaKit Klipper installs it automatically.
 
 ## Building the firmware yourself
 
@@ -200,5 +200,5 @@ The settings: STM32F103 (`stm32f103xe`), 28 KiB bootloader (application at `0x08
 - **The mainboard:** STM32F103VE with 512 KB flash, a CH340 USB-serial chip, and FLSun's MKS Robin Nano 28 KiB bootloader. At power-on the bootloader looks on its microSD card for `Robin_nano35.bin` (it also knows `Robin_nano.bin`), flashes it and renames it to `.CUR`. The card sits on the STM32's SDIO pins; Klipper drives them as software SPI (`PC8, PD2, PC12`, CS `PC11`).
 - **Only a power-on flashes.** `spi_flash` resets the mainboard and prints "This board requires a manual reboot". It means switching the power off and on.
 - **`t1_spi_flash.py -c` always reports success.** It only shows that the card can be read.
-- **FLSun's Klipper can't talk to new firmware.** FLSUN_klipper records the version the mainboard reports (`~/printer_data/flsun_klipper_mcu_version`). While it isn't FLSun's, `switch_klipper.sh stock`, `uninstall.sh` and FLSUN_Updater's `[restore]` keep upstream Klipper running. That way the printer doesn't end up on a Klipper that can't connect.
+- **FLSun's Klipper can't talk to new firmware.** DeltaKit Klipper records the version the mainboard reports (`~/printer_data/flsun_klipper_mcu_version`). While it isn't FLSun's, `switch_klipper.sh stock`, `uninstall.sh` and DeltaKit Updater's `[restore]` keep upstream Klipper running. That way the printer doesn't end up on a Klipper that can't connect.
 - **The ADXL345 config follows the firmware.** `adxl.cfg` (FLSun's pins `PE11`–`PE14` and its `[resonance_tester]`) is only included while the mainboard runs newer firmware. When the firmware changes either way, Klipper rewrites the includes and asks for one restart.
