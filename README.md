@@ -15,15 +15,17 @@
 
 Runs current upstream [Klipper](https://github.com/Klipper3d/klipper) on the **FLSun T1 Pro**, in place of FLSun's 2022 fork, and updates it from Mainsail's or Fluidd's update manager like any other Klipper. Klipper v0.13 and v0.14 are both supported.
 
+> **FLSun S1 and S1 Pro: ready to try, not yet tried.** The S1 config is made from FLSun's stock S1 files and passes the offline checks, but nobody has run it on an S1 yet. See [FLSun S1 and S1 Pro](#flsun-s1-and-s1-pro-untested) before installing, and please report how it goes in an [issue](https://github.com/DIEHARDave/deltakit-klipper/issues).
+
 The mainboard isn't flashed: upstream Klipper talks to FLSun's mainboard firmware as it is. FLSun's Klipper, its `printer.cfg` and its service stay on the printer untouched, and one command switches between the two.
 
 ## What it does
 
 1. **Installs upstream Klipper beside FLSun's.** It goes into `~/klipper-upstream`, a git checkout of Klipper's `master`, with its own Python environment in `~/klippy-env-upstream`. FLSun's `~/klipper` and `~/klippy-env` aren't touched.
-2. **Adds a config for upstream Klipper.** `printer_upstream.cfg` is made from your `printer.cfg`: your `[probe]` section and your calibration (delta calibration, bed meshes, PID, input shaper), plus the heater PID and delta calibration from `printer.cfg`'s main sections if they aren't in that block. If `printer_upstream.cfg` ever lacks a SAVE_CONFIG block, the one in `printer.cfg` is copied in when Klipper starts. The hardware and FLSun's macros come from this repo (`flsun_klipper/t1_pro.cfg`), so fixes arrive with updates.
+2. **Adds a config for upstream Klipper.** `printer_upstream.cfg` is made from your `printer.cfg`: your `[probe]` section and your calibration (delta calibration, bed meshes, PID, input shaper), plus the heater PID and delta calibration from `printer.cfg`'s main sections if they aren't in that block. If `printer_upstream.cfg` ever lacks a SAVE_CONFIG block, the one in `printer.cfg` is copied in when Klipper starts. The hardware and FLSun's macros come from this repo (`flsun_klipper/t1_pro.cfg`, or `s1.cfg` / `s1_pro.cfg` on the S1s), so fixes arrive with updates.
 3. **Points the klipper service at upstream Klipper** with a systemd drop-in. FLSun's `klipper.service` and `klipper.env` aren't edited. If upstream Klipper doesn't start, the installer switches back to FLSun's Klipper and stops with the error.
 
-Plugins add their `[include]` lines to `printer.cfg`. Each time upstream Klipper starts, those lines are copied into `flsun_klipper_includes.cfg`, so plugins work with both Klippers. The few plugin files that only work with FLSun's Klipper are swapped for upstream versions (FLSUN_Macros' pause at layer).
+Plugins add their `[include]` lines to `printer.cfg`. Each time upstream Klipper starts, those lines are copied into `flsun_klipper_includes.cfg`, so plugins work with both Klippers. The few plugin files that only work with FLSun's Klipper are swapped for upstream versions (FLSUN_Macros' pause at layer). On the S1s, FLSun's own `flsun_func.cfg` is left out: `s1.cfg` has its contents, redone for upstream Klipper.
 
 ### What FLSun's Klipper did that this keeps
 
@@ -50,7 +52,7 @@ FLSun changed about 900 lines of Klipper and added a closed-source library. Thes
 
 ## Requirements
 
-- A T1 Pro with FLSun's firmware 1.0.0.6 (FLSun's Klipper reports `1.0.1.5`; the mainboard reports `v0.10.0-439-gdfa5afdf`).
+- A T1 Pro with FLSun's firmware 1.0.0.6 (FLSun's Klipper reports `1.0.1.5`; the mainboard reports `v0.10.0-439-gdfa5afdf`). For the S1 and S1 Pro, see [below](#flsun-s1-and-s1-pro-untested).
 - [FLSUN_moonraker](https://github.com/DIEHARDave/deltakit-moonraker). Upstream Klipper's Python packages need Python 3.10 or newer and a working compiler, and FLSun's image has neither; FLSUN_moonraker installs both.
 - About 300 MB free.
 
@@ -98,7 +100,7 @@ After the power comes back, Mainsail and Fluidd ask whether to continue the prin
 
 ## Input shaping
 
-**With the mainboard flashed** (see [The mainboard](#the-mainboard-optional)), upstream Klipper uses the ADXL345 itself: `MEASURING_RESONANCES` homes, runs `SHAPER_CALIBRATE` and saves the result to `printer_upstream.cfg`, as on FLSun's Klipper. `config/adxl.cfg` holds the ADXL345 and `[resonance_tester]` settings from FLSun's `printer.cfg`. It's only included while the mainboard runs newer firmware than FLSun's, since FLSun's firmware can't run it. When the firmware changes either way, Klipper rewrites the includes and asks for a `RESTART`. `SHAPER_CALIBRATE` needs numpy, and none on PyPI or piwheels runs on FLSun's Debian 10, so `wheels/` has one built on a T1 Pro for FLSUN_moonraker's Python 3.13 (`wheels/build_numpy.sh` shows how). `install.sh` installs it, and so does each start of Klipper while the mainboard is flashed and numpy is missing. After flashing FLSun's firmware back, the first start stops with an "MCU Protocol error"; `RESTART` once.
+**With the mainboard flashed** (see [The mainboard](#the-mainboard-optional)), upstream Klipper uses the ADXL345 itself: `MEASURING_RESONANCES` homes, runs `SHAPER_CALIBRATE` and saves the result to `printer_upstream.cfg`, as on FLSun's Klipper. `config/adxl.cfg` (`config/s1_adxl.cfg` on the S1s) holds the ADXL345 and `[resonance_tester]` settings from FLSun's `printer.cfg`. It's only included while the mainboard runs newer firmware than FLSun's, since FLSun's firmware can't run it. When the firmware changes either way, Klipper rewrites the includes and asks for a `RESTART`. `SHAPER_CALIBRATE` needs numpy, and none on PyPI or piwheels runs on FLSun's Debian 10, so `wheels/` has one built on a T1 Pro for FLSUN_moonraker's Python 3.13 (`wheels/build_numpy.sh` shows how). `install.sh` installs it, and so does each start of Klipper while the mainboard is flashed and numpy is missing. After flashing FLSun's firmware back, the first start stops with an "MCU Protocol error"; `RESTART` once.
 
 **With FLSun's mainboard firmware**, FLSun's Klipper can still use the ADXL345:
 
@@ -110,11 +112,53 @@ Values only get copied when `printer.cfg`'s shaper has changed since upstream Kl
 
 ## The mainboard (optional)
 
-FLSUN_klipper works with FLSun's mainboard firmware as it is. Flashing the mainboard with current Klipper firmware removes the two firmware warnings and makes the ADXL345 work (`MEASURING_RESONANCES`). **[mcu/README.md](mcu/README.md)** has the tested firmware image, a guided script that backs up the mainboard, puts a rollback image on its card and flashes one confirmed step at a time, and the ways back. It was all done on a real T1 Pro, and the regular T1 (which has no bootloader and gets its own flash path) has been flashed successfully by a T1 owner.
+FLSUN_klipper works with FLSun's mainboard firmware as it is. Flashing the mainboard with current Klipper firmware removes the two firmware warnings and makes the ADXL345 work (`MEASURING_RESONANCES`). **[mcu/README.md](mcu/README.md)** has the tested firmware image, a guided script that backs up the mainboard, puts a rollback image on its card and flashes one confirmed step at a time, and the ways back. It was all done on a real T1 Pro, and the regular T1 (which has no bootloader and gets its own flash path) has been flashed successfully by a T1 owner. The S1's mainboard has the T1 Pro's bootloader and firmware, the S1 Pro's the regular T1's layout, so the same two paths apply; neither has been run on an S1 yet ([mcu/README.md](mcu/README.md#the-s1-and-s1-pro-not-tried-yet)).
 
 ```sh
 sudo python3 ~/FLSUN_klipper/mcu/mcu_update.py
 ```
+
+## FLSun S1 and S1 Pro (untested)
+
+**Nobody has run this on an S1 or S1 Pro yet.** Everything below comes from FLSun's S1 and S1 Pro update packages (S1 1.0.7.1 to 1.0.8.2, S1 Pro 1.0.0.11 to 1.0.1.1) and the stock mainboard dumps published with Guilouz's FLSun S1 Open Source Edition. The config loads and its macros run in upstream Klipper's offline batch mode, against both FLSun's mainboard firmware and the bundled firmware. That catches config errors, not wrong pins or wrong temperatures. If you try it, stay at the printer for the first homing and heat-up, and keep your hand near the power switch.
+
+**Why it should work:** the S1's Linux board is the T1's (Rockchip RV1126, Debian 10, the same `/home/pi` layout), so the install, [FLSUN_moonraker](https://github.com/DIEHARDave/deltakit-moonraker), [FLSUN_Updater](https://github.com/DIEHARDave/deltakit-updater) and switching work the same way (none of them has been tried on an S1 either). The S1's mainboard runs the T1 Pro's exact firmware (`v0.10.0-439-gdfa5afdf`), the S1 Pro's the regular T1's (`v1.0.6.3`), and Klipper takes the pins from the config. Every S1 and S1 Pro release in that range has the same pins, so any of those versions should do.
+
+**Which printer it sets up for:** `install.sh` reads FLSun's `~/qt/out_linux/product.ini` (`ProductType=S1` or `S1Pro`); without it, `printer.cfg` tells (a second bed heater, `HotBed1`, means an S1). `printer_upstream.cfg` then includes `flsun_klipper/s1.cfg` or `flsun_klipper/s1_pro.cfg`, and keeps that from then on. To see what it picked, or to set it yourself on the first install:
+
+```sh
+python3 ~/FLSUN_klipper/scripts/flsun_klipper_cfg.py model
+FLSUN_KLIPPER_MODEL=s1_pro ~/FLSUN_klipper/install.sh      # t1_pro, s1 or s1_pro
+```
+
+To change it later, edit the `[include flsun_klipper/....cfg]` line in `printer_upstream.cfg`. The S1 Pro's config is the S1's with FLSun's S1 Pro part fan settings (`max_power` 0.55 and a soft start).
+
+### What FLSun's S1 Klipper did that this keeps
+
+| FLSun's S1 Klipper | Here |
+|---|---|
+| Two bed zones: `M140`/`M190` heat both, `A0` or `B0` leaves out the inner or the outer one | Same (`config/s1_upstream_compat.cfg`). `M190` waits for both zones. |
+| Switched the hotend relay (PE1) on with a nozzle target | Same as on the T1, and off if Klipper stops with an error |
+| Runout: prints the 500 mm of filament still in the tube, then pauses; a clog (filament there but not moving) pauses at once | Same. The countdown stops if the filament comes back. |
+| `CALIBRATE_MOTOR` for the closed-loop tower motors | Same pin sequence |
+| Lights, laser, screen LEDs, box fan, drying box (`box_led_on`, `laser_on`, `screen_led_on`, `drying_box_1`, ...) | Same macros |
+| Looser heater checks, including the outer bed zone | Same values (`[verify_heater ...]`) |
+| `bed_level_1` runs `bed_level_2` after its restart; `MEASURING_RESONANCES` homes after its restart | Same, kept in saved variables instead of FLSun's module |
+| `M17` (all motors on) | A macro, used by `CALIBRATE_MOTOR` |
+
+Calibration macros are FLSun's S1 names: `bed_level_1`, `bed_level_2`, `PID_HOTEND`, `PID_BED` (both bed zones) and, on a flashed mainboard, `MEASURING_RESONANCES`.
+
+### What's different on the S1s
+
+On top of the [T1 list](#whats-different) (no ADXL345 on FLSun's mainboard firmware, no size calibration, no FLSun bed-mesh adjustments, the two firmware warnings):
+
+- **No self-adapting pressure advance** (`self_adaption_pressure_advance`). Its code is in FLSun's closed library; the fixed `pressure_advance` (0.015) stays.
+- **Power loss:** the S1 has a power-loss detector (`PD3`), which FLSun's Klipper used to save the print as the power went. It isn't used here yet: [power loss recovery](#power-loss-recovery) saves at each layer change, as on the T1. It saves only the inner bed zone's temperature, and resuming heats both zones to it.
+- **No pause when a hot bed drops:** FLSun's Klipper paused a print when a bed zone set to 100 °C or more fell below 90 °C. Klipper's own heater checks still stop a heater that can't keep its temperature.
+- **FLSun-only commands are gone:** `F104`, `F107`, `M105 S1`, `LOAD_FUNCTION_SWITCH`. The filament sensors are always on; `SET_FILAMENT_SENSOR` still switches them.
+- FLSun's screen-app features (AI print detection, structured-light calibration) aren't part of Klipper and weren't looked at.
+
+**The mainboard:** `mcu_update.py` takes the T1 Pro's card route on the S1 and the regular T1's no-bootloader route on the S1 Pro. Both are untried on the S1s; see [mcu/README.md](mcu/README.md#the-s1-and-s1-pro-not-tried-yet).
 
 ## Testing changes
 
@@ -122,7 +166,10 @@ sudo python3 ~/FLSUN_klipper/mcu/mcu_update.py
 
 ```sh
 test/check_config.sh ~/klipper ~/klippy-env/bin/python
+MODEL=s1 test/check_config.sh ~/klipper ~/klippy-env/bin/python       # or MODEL=s1_pro
 ```
+
+For the S1s it uses FLSun's stock S1 `printer.cfg` (`test/s1/`), and `test/s1/commands.gcode` also checks the two bed zones after each `M140`/`M190`, the part fan of the model and the ADXL345 include. A third argument, a firmware build's `klipper.dict` (for example `mcu/firmware/klipper.dict`), checks against a flashed mainboard instead. `python3 test/test_model.py` tests how the printer model is picked.
 
 ## Uninstall
 

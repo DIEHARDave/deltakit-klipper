@@ -1,11 +1,13 @@
 #!/bin/bash
-# Runs upstream Klipper on the FLSun T1 Pro, beside FLSun's own.
+# Runs upstream Klipper on the FLSun T1 Pro (and T1, S1, S1 Pro), beside FLSun's own.
 # Run as the pi user from the cloned repo: ~/FLSUN_klipper/install.sh
 #
 #   1. clones upstream Klipper into ~/klipper-upstream, with its own Python
 #      environment in ~/klippy-env-upstream (Python 3.10 or newer),
 #   2. links this repo's config into ~/printer_data/config/flsun_klipper and
 #      writes printer_upstream.cfg from printer.cfg ([probe] and calibration),
+#      for the printer model flsun_klipper_cfg.py finds (FLSUN_KLIPPER_MODEL=
+#      t1_pro, s1 or s1_pro sets it on a first install),
 #   3. points the klipper service at upstream Klipper with a systemd drop-in.
 #      If it doesn't come up ready, the service is switched back to FLSun's
 #      Klipper and the install fails.
@@ -99,6 +101,7 @@ msg "Building Klipper's C helper"
 # --- Config --------------------------------------------------------------------------
 msg "Linking the config into ${CONFIG_DIR}/flsun_klipper"
 ln -sfn "${REPO_DIR}/config" "${CONFIG_DIR}/flsun_klipper"
+msg "Printer: $(python3 "${REPO_DIR}/scripts/flsun_klipper_cfg.py" model)"
 python3 "${REPO_DIR}/scripts/flsun_klipper_cfg.py" create
 python3 "${REPO_DIR}/scripts/flsun_klipper_cfg.py" includes
 # This repo's Klipper modules, linked into upstream Klipper. The klipper
