@@ -149,6 +149,18 @@ FLSUN_KLIPPER_MODEL=s1_pro ~/FLSUN_klipper/install.sh      # t1_pro, s1 or s1_pr
 
 To change it later, edit the `[include flsun_klipper/....cfg]` line in `printer_upstream.cfg`. The S1 Pro's config is the S1's with FLSun's S1 Pro part fan settings (`max_power` 0.55 and a soft start).
 
+### Going back to FLSun's Klipper
+
+The install leaves FLSun's own Klipper, `printer.cfg` and `klipper.service` untouched, so the way back is the same as on the T1 (neither has been tried on an S1 yet). With the printer idle, SSH in as `pi`:
+
+```sh
+sudo ~/FLSUN_klipper/scripts/switch_klipper.sh stock
+```
+
+This restarts Klipper as FLSun's, with `printer.cfg`. `sudo ~/FLSUN_klipper/scripts/switch_klipper.sh upstream` switches back to upstream Klipper. To remove this repo completely, see [Uninstall](#uninstall).
+
+If you flashed the mainboard, flash FLSun's firmware back first ([mcu/README.md](mcu/README.md)): FLSun's Klipper only works with FLSun's mainboard firmware, and `switch_klipper.sh stock` refuses until it's back.
+
 ### What FLSun's S1 Klipper did that this keeps
 
 | FLSun's S1 Klipper | Here |
