@@ -14,7 +14,9 @@ class FlashEmulator:
         self.flash = bytearray(flash)
         self.ram = bytearray(t1_flash.RAM_SIZE)
         self.uid = bytes.fromhex(uid)
-        self.option_bytes = bytes(range(t1_flash.OPTION_BYTES_SIZE))
+        # RDP off (0xA5, complement 0x5A), as on the regular T1.
+        self.option_bytes = t1_flash.RDP_OFF + bytes(
+            range(2, t1_flash.OPTION_BYTES_SIZE))
         self.flash_cr = 0x80
         self.flash_sr = 0
         self.key_step = 0
@@ -257,6 +259,27 @@ class T1FlashTests(unittest.TestCase):
         before = bytes(self.device.flash)
 
         with self.assertRaisesRegex(t1_flash.FlashError, "different STM32"):
+            t1_flash.install(
+                self.device, self.backup_path, self.image_path,
+                confirmation=lambda prompt, phrase: True)
+
+        self.assertEqual(bytes(self.device.flash), before)
+        self.assertFalse(self.device.reset_triggered)
+
+    def test_install_refuses_read_protected_mcu_before_writing(self):
+        # RDP level 1 (0xBB, as on the T1 Pro): page 0 is write-protected.
+        self.device.option_bytes = b"\xbb\x44" + self.device.option_bytes[2:]
+        with open(t1_flash.metadata_path(self.backup_path), "w",
+                  encoding="utf-8") as stream:
+            json.dump({
+                "flash_size": t1_flash.FLASH_SIZE,
+                "mcu_uid": self.uid,
+                "option_bytes": self.device.option_bytes.hex(),
+                "sha256": t1_flash.sha256(self.backup),
+            }, stream)
+        before = bytes(self.device.flash)
+
+        with self.assertRaisesRegex(t1_flash.FlashError, "read protection"):
             t1_flash.install(
                 self.device, self.backup_path, self.image_path,
                 confirmation=lambda prompt, phrase: True)

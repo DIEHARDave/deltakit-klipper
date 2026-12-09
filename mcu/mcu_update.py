@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guided mainboard (MCU) firmware update for the FLSun T1 and T1 Pro.
+"""Guided mainboard (MCU) firmware update for the FLSun T1, T1 Pro, S1 and S1 Pro.
 
     sudo python3 ~/FLSUN_klipper/mcu/mcu_update.py             next step
     sudo python3 ~/FLSUN_klipper/mcu/mcu_update.py status      where it's at
@@ -16,6 +16,7 @@ Standard library only, and Python 3.7, so FLSun's system Python can run it.
 
 import glob
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -57,6 +58,14 @@ T1_BOARD_TYPE = "t1-no-bootloader"
 STOCK_BOOTLOADER_SHA256 = \
     "3142e1847cf4bfa70cdd73af831b047f9f8056b28ac19ea337dccc27379d7f11"
 T1_FLASH_TOOL = os.path.join(MCU_DIR, "t1_flash.py")
+CFG_SCRIPT = os.path.join(REPO_DIR, "scripts", "flsun_klipper_cfg.py")
+# Option bytes RDP + complement with read protection off. The no-bootloader
+# flasher rewrites page 0, which read protection write-protects.
+RDP_OFF_HEX = "a55a"
+# The mainboard layout FLSun's stock firmware dumps show: the S1's matches the
+# T1 Pro's (MKS Robin Nano bootloader, v0.10.0-439), the S1 Pro's the regular
+# T1's (no bootloader, v1.0.6.3). A T1 can be either.
+EXPECTED_NO_BOOTLOADER = {"s1": False, "s1_pro": True}
 
 STEPS = ["check", "backup", "card", "flash", "power_cycle", "verify",
          "probe", "resonances", "done"]
@@ -214,6 +223,50 @@ def find_t1_no_bootloader_backup():
 def firmware_version():
     with open(os.path.join(FIRMWARE_DIR, "klipper.dict")) as f:
         return json.load(f)["version"]
+
+
+_cfg = None
+
+
+def cfg_module():
+    """scripts/flsun_klipper_cfg.py, which knows the printer model."""
+    global _cfg
+    if _cfg is None:
+        spec = importlib.util.spec_from_file_location("flsun_klipper_cfg",
+                                                      CFG_SCRIPT)
+        _cfg = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_cfg)
+    return _cfg
+
+
+def printer_model():
+    """(model, where it came from): t1_pro (also the regular T1), s1 or
+    s1_pro, as flsun_klipper_cfg.py sets the config up."""
+    try:
+        return cfg_module().printer_model()
+    except (Exception, SystemExit) as e:
+        return "t1_pro", "a guess (%s)" % e
+
+
+def model_of(state):
+    return state.get("model") or printer_model()[0]
+
+
+def board_label(state, no_bootloader):
+    model = model_of(state)
+    if model == "s1":
+        return "S1"
+    if model == "s1_pro":
+        return "S1 Pro"
+    return "regular T1" if no_bootloader else "T1 Pro"
+
+
+def adxl_file(state):
+    """The ADXL345 config file includes adds once the mainboard is flashed."""
+    try:
+        return cfg_module().MODELS[model_of(state)][2]
+    except (Exception, SystemExit):
+        return "adxl.cfg"
 
 
 # --- Moonraker and Klipper ------------------------------------------------------------
@@ -374,11 +427,31 @@ def flash_image(image):
 
 # --- Steps ---------------------------------------------------------------------------
 
+def note_no_bootloader(state):
+    model = model_of(state)
+    if EXPECTED_NO_BOOTLOADER.get(model) is False:
+        note("The S1 mainboards seen so far have the T1 Pro's bootloader; "
+             "this one has none.\n       Carrying on with the no-bootloader "
+             "updater, which checks the layout itself.")
+    if model == "s1_pro":
+        note("Not tried on an S1 Pro yet: its stock firmware is the regular "
+             "T1's (same layout),\n       so the same flasher applies. It "
+             "stops before writing if the chip's read\n       protection is "
+             "on. FLSun's firmware holds the part fan pin (PC7) low from "
+             "power-on;\n       Klipper's leaves it alone until Klipper "
+             "connects, so the part fan may run for a\n       few seconds "
+             "after power-on.")
+
+
 def step_check(state):
     heading(1, "Checks (nothing is changed)")
     problems = 0
     if os.geteuid() != 0:
         stop("Run it with sudo: sudo python3 %s" % os.path.realpath(__file__))
+    model, source = printer_model()
+    state["model"] = model
+    ok("printer: %s (%s, from %s)" % (board_label(state, False).replace(
+        "T1 Pro", "T1 or T1 Pro"), model, source))
     wrong = check_sums(FIRMWARE_DIR)
     if wrong:
         bad("checksum mismatch: %s" % ", ".join(wrong))
@@ -420,8 +493,10 @@ def step_check(state):
     if problems:
         stop("Fix the problems above, then run this again.")
     if is_t1_no_bootloader_version(current):
-        note("Regular T1 firmware %s detected; the T1 Pro SD-card updater "
-             "doesn't apply." % current)
+        note("FLSun's no-bootloader firmware %s (%s mainboard): the SD-card "
+             "updater, for boards\n       with a bootloader, doesn't apply."
+             % (current, board_label(state, True)))
+        note_no_bootloader(state)
         state.update(step="t1_backup", from_version=current,
                      board_type=T1_BOARD_TYPE)
         return True
@@ -434,8 +509,9 @@ def step_check(state):
         return False
     backup, dump = find_t1_no_bootloader_backup()
     if backup:
-        note("A saved full-flash backup shows the regular T1 no-bootloader "
-             "layout; using the T1 updater.")
+        note("A saved full-flash backup shows the no-bootloader layout (%s); "
+             "using the no-bootloader updater." % board_label(state, True))
+        note_no_bootloader(state)
         if not os.path.exists(backup + ".json"):
             try:
                 write_t1_backup_metadata(backup, dump)
@@ -451,6 +527,16 @@ def step_check(state):
     if current != STOCK_VERSION:
         note("That isn't FLSun's %s. The update still works; the rollback "
              "image will be whatever is on the mainboard now." % STOCK_VERSION)
+    if EXPECTED_NO_BOOTLOADER.get(model):
+        note("The S1 Pro mainboards seen so far have no bootloader; this one "
+             "runs %s, so it's\n       taken as one with a bootloader, like "
+             "the T1 Pro. The backup step shows which." % current)
+    if model == "s1":
+        note("The S1 mainboard has the T1 Pro's bootloader and stock firmware "
+             "(same checksums),\n       so the same card route applies, but "
+             "it hasn't been tried on an S1 yet. The card\n       check below "
+             "only reads; it shows whether the mainboard has a card slot "
+             "with a card in it.")
     for path in (KLIPPER_DIR + "/scripts/update_mks_robin.py",):
         if os.path.exists(path):
             ok("found %s" % path)
@@ -538,7 +624,8 @@ def step_backup(state):
     ok("read %d bytes; firmware %d bytes from 0x08007000" % (len(dump), len(app)))
     boot_sha = hashlib.sha256(dump[:APP_START]).hexdigest()
     if boot_sha == STOCK_BOOTLOADER_SHA256:
-        ok("bootloader identical to FLSun's on the T1 Pro this was tested on")
+        ok("bootloader identical to FLSun's on the T1 Pro this was tested on "
+           "(the S1's is the same)")
     else:
         note("the bootloader differs from the tested T1 Pro's (sha256 %s). "
              "The backup is saved either way." % boot_sha[:16])
@@ -572,10 +659,10 @@ def step_backup(state):
 
 
 def step_t1_backup(state):
-    heading(2, "Back up the regular T1 mainboard")
+    heading(2, "Back up the %s mainboard" % board_label(state, True))
     say("This uses t1_flash.py to save the full 512 KB flash, MCU unique ID "
         "and option bytes before any firmware is staged.")
-    if not ask("Start the T1 backup?"):
+    if not ask("Start the backup?"):
         return False
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out = os.path.join(BACKUP_ROOT, stamp)
@@ -583,20 +670,40 @@ def step_t1_backup(state):
     backup = os.path.join(out, "mcu_flash_full_512k.bin")
     rc = subprocess.call([KLIPPY_PY, T1_FLASH_TOOL, "backup", backup])
     if rc:
-        bad("The T1 backup failed; nothing was changed.")
+        bad("The backup failed; nothing was changed.")
         return False
     write_backup_checksums(out)
+    protected = backup_read_protected(backup)
     chown_tree(BACKUP_ROOT)
     say("\nSaved in %s:" % out)
     for name in sorted(os.listdir(out)):
         say("  %s" % name)
+    if protected:
+        state.update(backup=backup, board_type=T1_BOARD_TYPE)
+        stop("The chip's read protection is on (option bytes %s). It "
+             "write-protects the first\n4 KB of flash, so the no-bootloader "
+             "flasher can't install here, and removing it\nerases the chip. "
+             "The backup above is kept; nothing was changed." % protected)
     state.update(backup=backup, step="t1_install", board_type=T1_BOARD_TYPE)
     return True
 
 
+def backup_read_protected(backup):
+    """The RDP option bytes (hex) if the backup's metadata shows read
+    protection on, else None."""
+    try:
+        with open(backup + ".json") as f:
+            options = json.load(f).get("option_bytes", "")
+    except (OSError, ValueError):
+        return None
+    rdp = options[:4].lower()
+    return rdp if len(rdp) == 4 and rdp != RDP_OFF_HEX else None
+
+
 def step_t1_install(state):
-    heading(4, "Install firmware with the no-bootloader T1 flasher")
-    say("(Steps 3 and 5, the card and the power cycle, are for the T1 Pro.)")
+    heading(4, "Install firmware with the no-bootloader flasher")
+    say("(Steps 3 and 5, the card and the power cycle, are only for boards "
+        "with a bootloader:\nT1 Pro, S1.)")
     backup = state.get("backup")
     if not backup:
         stop("The T1 backup path is missing from updater state.")
@@ -605,7 +712,7 @@ def step_t1_install(state):
     say("Download both files to another computer before continuing. "
         "Rollback needs them.")
     if not ask("Have you downloaded the backup files? Stage and install "
-               "the T1 firmware?"):
+               "the firmware?"):
         return False
     rc = subprocess.call([
         KLIPPY_PY, T1_FLASH_TOOL, "install",
@@ -613,11 +720,11 @@ def step_t1_install(state):
         "--image", os.path.join(FIRMWARE_DIR, "klipper.bin"),
     ])
     if rc:
-        bad("The T1 flasher did not complete. The backup is preserved; "
+        bad("The flasher did not complete. The backup is preserved; "
             "read its error above before retrying.")
         return False
     ok("flashed; checking the new firmware")
-    # The same checks as on the T1 Pro: the RESTART that loads adxl.cfg, the
+    # The same checks as on the T1 Pro: the RESTART that loads the ADXL345, the
     # firmware version, PROBE_ACCURACY and MEASURING_RESONANCES. Moving on
     # also keeps a rerun from flashing again.
     state["step"] = "verify"
@@ -643,7 +750,7 @@ def step_card(state):
     txt = os.path.join(WORK, "ROLLBACK.TXT")
     with open(txt, "w") as f:
         f.write(
-            "FLSun T1 Pro mainboard backup, made by FLSUN_klipper's mcu_update.py\n"
+            "FLSun %s mainboard backup, made by FLSUN_klipper's mcu_update.py\n"
             "on %s, before flashing %s.\r\n\r\n"
             "ROLLBACK.BIN: the firmware the mainboard had (%s), converted for\r\n"
             "the MKS Robin Nano bootloader. To put it back by hand: on a computer,\r\n"
@@ -654,8 +761,8 @@ def step_card(state):
             "MCUFULL.BIN: the whole 512 KB flash (bootloader at 0x08000000,\r\n"
             "firmware at 0x08007000). Only for an ST-Link restore after removing\r\n"
             "the read protection, which erases the chip.\r\n"
-            % (time.strftime("%Y-%m-%d %H:%M"), firmware_version(),
-               state.get("from_version")))
+            % (board_label(state, False), time.strftime("%Y-%m-%d %H:%M"),
+               firmware_version(), state.get("from_version")))
     with KlipperStopped():
         rc, _ = card("put", "ROLLBACK.BIN", rollback,
                      "MCUFULL.BIN", os.path.join(state["backup"],
@@ -772,14 +879,15 @@ def step_verify(state):
     else:
         bad("recorded firmware is %s" % recorded)
         failures += 1
+    adxl_cfg = adxl_file(state)
     try:
-        adxl = "adxl.cfg" in open(INCLUDES_CFG).read()
+        adxl = ("[include flsun_klipper/%s]" % adxl_cfg) in open(INCLUDES_CFG).read()
     except OSError:
         adxl = False
     if adxl:
-        ok("adxl.cfg is included")
+        ok("%s is included" % adxl_cfg)
     else:
-        bad("adxl.cfg isn't included in %s" % INCLUDES_CFG)
+        bad("%s isn't included in %s" % (adxl_cfg, INCLUDES_CFG))
         failures += 1
     if subprocess.call([KLIPPY_PY, "-c", "import numpy"],
                        stderr=subprocess.DEVNULL) != 0:
@@ -811,9 +919,9 @@ def step_verify(state):
 def step_probe(state):
     heading(7, "PROBE_ACCURACY")
     say("Homes, then probes the middle of the bed 10 times. Make sure the bed "
-        "is clear and\nthe nozzle is clean (no blob of filament). The probe "
-        "is a pressure sensor; the first\nrun after the printer has been idle "
-        "can read low, so run it again until it's steady.")
+        "is clear and\nthe nozzle is clean (no blob of filament). On the T1 "
+        "the probe is a pressure sensor;\nthe first run after the printer has "
+        "been idle can read low, so run it again until\nit's steady.")
     while True:
         if not ask("Run G28 and PROBE_ACCURACY now?"):
             return False
@@ -892,10 +1000,10 @@ def rollback(state):
     if (state.get("board_type") == T1_BOARD_TYPE
             or is_t1_no_bootloader_version(mcu_version())):
         backup = state.get("backup")
-        say("This is a regular T1 without a bootloader; the SD-card rollback "
-            "does not apply.")
+        say("This %s mainboard has no bootloader; the SD-card rollback "
+            "does not apply." % board_label(state, True))
         if backup:
-            say("Use the T1 rollback command:\n  sudo %s %s rollback "
+            say("Use the no-bootloader rollback:\n  sudo %s %s rollback "
                 "--backup %s" % (KLIPPY_PY, T1_FLASH_TOOL, backup))
         else:
             say("No board-specific backup is recorded yet.")

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Back up, install, and roll back firmware on a no-bootloader FLSun T1.
+"""Back up, install, and roll back firmware on a no-bootloader FLSun T1 (the
+regular T1; FLSun's S1 Pro mainboard has the same layout and firmware).
 
 Run on the printer's Linux board with Klipper's Python environment. The
 destructive page-zero rewrite is kept separate from image staging and requires
@@ -43,6 +44,10 @@ SCB_VTOR = 0xE000ED08
 MCU_UID_ADDR = 0x1FFFF7E8
 OPTION_BYTES_ADDR = 0x1FFFF800
 OPTION_BYTES_SIZE = 0x10
+# Option byte RDP and its complement when read protection is off. With it on,
+# the STM32F1 write-protects the first 4 KB of flash, so page 0 can't be
+# rewritten (and unlocking mass-erases the chip).
+RDP_OFF = b"\xa5\x5a"
 DEVICE = "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0"
 BAUD = 250000
 KLIPPY_DIR = "/home/pi/klipper-upstream/klippy"
@@ -235,13 +240,28 @@ def read_backup(backup_path):
     return data, metadata
 
 
+def read_protected(option_bytes):
+    """True if the option bytes (raw, from OPTION_BYTES_ADDR) turn read
+    protection on."""
+    return bytes(option_bytes[:2]) != RDP_OFF
+
+
+def check_not_read_protected(option_bytes):
+    if read_protected(option_bytes):
+        raise FlashError(
+            "the STM32's read protection is on (option bytes %s), which "
+            "write-protects page 0; this flasher can't install on it. Nothing "
+            "was written." % bytes(option_bytes[:2]).hex())
+
+
 def verify_live_board(link, backup, metadata, staged_image):
     uid = read_bytes(link, MCU_UID_ADDR, 12).hex()
     if uid.lower() != metadata["mcu_uid"].lower():
         raise FlashError("backup belongs to a different STM32 unique ID")
-    options = read_bytes(link, OPTION_BYTES_ADDR, OPTION_BYTES_SIZE).hex()
-    if options.lower() != metadata["option_bytes"].lower():
+    options = read_bytes(link, OPTION_BYTES_ADDR, OPTION_BYTES_SIZE)
+    if options.hex().lower() != metadata["option_bytes"].lower():
         raise FlashError("STM32 option bytes differ from the saved backup")
+    check_not_read_protected(options)
     print("Checking the live 512 KB flash against the backup...")
     live = read_bytes(link, FLASH_BASE, FLASH_SIZE, "Flash comparison")
     start = APP_START

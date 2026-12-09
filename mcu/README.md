@@ -89,6 +89,36 @@ If the MCU stops answering over serial, rollback through Klipper is
 unavailable; recovery then requires an external SWD programmer (read
 protection is off on the regular T1, so an ST-Link can write the backup back).
 
+`install` stops before writing anything if the chip's read protection is on
+(option bytes other than `a5 5a`). Read protection write-protects the first
+4 KB of flash, so page 0 couldn't be rewritten. `mcu_update.py` checks the same
+right after the backup.
+
+## The S1 and S1 Pro (not tried yet)
+
+Nobody has run this on an S1 or S1 Pro yet. What's known comes from the stock
+mainboard dumps published with Guilouz's FLSun S1 Open Source Edition:
+
+- **S1:** the same STM32F103 as the T1 Pro, with the same MKS Robin Nano
+  bootloader and stock firmware (`v0.10.0-439-gdfa5afdf`). Both are
+  byte-identical to the T1 Pro's (same SHA-256). So `mcu_update.py` takes the
+  T1 Pro route: backup, card, power cycle. The card check only reads, so it
+  shows whether the mainboard has a card slot with a card in it before
+  anything is written.
+- **S1 Pro:** the regular T1's layout: no bootloader, FLSun's `v1.0.6.3`
+  firmware (the copy on the regular T1 even carries an "S1Pro" label). So
+  `mcu_update.py` takes the no-bootloader route above. Whether read protection
+  is off on the S1 Pro isn't known; the flasher stops if it's on. FLSun's
+  firmware holds the part fan pin (`PC7`) low from power-on and the new
+  firmware doesn't, so the part fan may run for a few seconds after power-on
+  until Klipper connects.
+
+The routing goes by the firmware on the mainboard, as on the T1s. The printer
+model (from FLSun's `product.ini`, see `scripts/flsun_klipper_cfg.py model`)
+only changes the wording and notes, and which ADXL345 file the checks expect:
+`s1_adxl.cfg` instead of `adxl.cfg`. The bundled `klipper.bin` is the same for
+all four printers: Klipper takes the pins from the printer's config.
+
 ## What you need (T1 Pro procedure below)
 
 - A T1 Pro running upstream Klipper through [FLSUN_klipper](../README.md), which needs [FLSUN_moonraker](https://github.com/DIEHARDave/deltakit-moonraker). `sudo ~/FLSUN_klipper/scripts/switch_klipper.sh status` should say `Set up: upstream Klipper`. For a regular T1, use [the no-bootloader procedure above](#the-regular-t1-no-bootloader).
