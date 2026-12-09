@@ -34,6 +34,7 @@ class StockVersions(unittest.TestCase):
         os.environ["FLSUN_KLIPPER_CONFIG_DIR"] = self.dir
         self.version_file = os.path.join(self.dir, "mcu_version")
         os.environ["FLSUN_KLIPPER_MCU_VERSION_FILE"] = self.version_file
+        os.environ["FLSUN_KLIPPER_PRODUCT_INI"] = os.path.join(self.dir, "product.ini")
         self.cfg = load("cfg", os.path.join(REPO, "scripts", "flsun_klipper_cfg.py"))
         self.ext = load("ext", os.path.join(REPO, "extras", "t1_mcu_version.py"))
 

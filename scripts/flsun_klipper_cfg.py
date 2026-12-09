@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Config files for upstream Klipper on the FLSun T1 Pro.
+"""Config files for upstream Klipper on the FLSun T1, T1 Pro, S1 and S1 Pro.
 
     flsun_klipper_cfg.py create    Write printer_upstream.cfg, if it doesn't exist,
                                    from FLSun's printer.cfg: its [probe] section and
@@ -9,7 +9,8 @@
     flsun_klipper_cfg.py includes  Write flsun_klipper_includes.cfg: the [include]
                                    lines of printer.cfg, where plugins add theirs,
                                    with stock-only files swapped for upstream ones,
-                                   plus adxl.cfg once the mainboard is flashed.
+                                   plus the printer's ADXL345 config (adxl.cfg,
+                                   s1_adxl.cfg) once the mainboard is flashed.
                                    Also links the modules (as extras does) and adds
                                    what create would have to a printer_upstream.cfg
                                    that lacks it, and a new input shaper
@@ -21,6 +22,8 @@
                                    Klipper's Python if it has no numpy (for
                                    SHAPER_CALIBRATE). includes does this too
                                    once the mainboard is flashed.
+    flsun_klipper_cfg.py model     Print the printer model these use (t1_pro,
+                                   s1 or s1_pro) and where it came from.
 
 Standard library only, and Python 3.7, so FLSun's system Python can run it.
 """
@@ -49,7 +52,10 @@ STOCK_T1_VERSION = "v1.0.6.3"                 # regular T1, as v1.0.6.3-18-g9d78
 STOCK_SHAPER_FILE = os.environ.get(
     "FLSUN_KLIPPER_STOCK_SHAPER_FILE",
     os.path.join(os.path.dirname(CONFIG_DIR), "flsun_klipper_stock_shaper"))
-ADXL_INCLUDE = "[include flsun_klipper/adxl.cfg]  # the mainboard runs %s"
+ADXL_INCLUDE = "[include flsun_klipper/%s]  # the mainboard runs %s"
+# FLSun's screen app names the S1 and the S1 Pro here; the T1s have no such file.
+PRODUCT_INI = os.environ.get("FLSUN_KLIPPER_PRODUCT_INI",
+                             os.path.expanduser("~pi/qt/out_linux/product.ini"))
 SAVE_MARK = "#*# <---------------------- SAVE_CONFIG ---------------------->"
 
 # Files included by printer.cfg that only work with FLSun's Klipper, and what
@@ -58,6 +64,8 @@ SAVE_MARK = "#*# <---------------------- SAVE_CONFIG ---------------------->"
 REPLACE = {
     # FLSUN_Macros defines SET_PRINT_STATS_INFO, which upstream has built in.
     "flsun_macros/pause_at_layer.cfg": "flsun_klipper/compat/flsun_macros.cfg",
+    # The S1's FLSun macros and pins, which s1.cfg has redone for upstream.
+    "flsun_func.cfg": None,
 }
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
@@ -69,43 +77,67 @@ KLIPPY_PYTHON = os.environ.get(
 
 INCLUDE_RE = re.compile(r"^\[include\s+([^\]]+?)\s*\]")
 
-# Settings each printer calibrates, which t1_pro.cfg can't set: upstream's
-# SAVE_CONFIG refuses to save an option that an included file sets, which would
-# break PID_CALIBRATE and DELTA_CALIBRATE. So printer_upstream.cfg itself needs
-# them, unless its calibration has them. FLSun's printer.cfg has them in the
-# SAVE_CONFIG block once calibrated (Klipper then comments out the main ones),
-# else in the main sections.
+# Settings each printer calibrates, which t1_pro.cfg and s1.cfg can't set:
+# upstream's SAVE_CONFIG refuses to save an option that an included file sets,
+# which would break PID_CALIBRATE and DELTA_CALIBRATE. So printer_upstream.cfg
+# itself needs them, unless its calibration has them. FLSun's printer.cfg has
+# them in the SAVE_CONFIG block once calibrated (Klipper then comments out the
+# main ones), else in the main sections.
 # (name, the option that shows it's there, {section: options}, factory values)
 HEATER_OPTIONS = r"control|pid_k[pid]|max_delta"
 DELTA_OPTIONS = r"position_endstop|arm_length|angle"
-CALIBRATION = [
-    ("extruder heater control", ("extruder", "control"),
-     {"extruder": HEATER_OPTIONS},
-     {"extruder": ["control: pid", "pid_Kp: 14.155", "pid_Ki: 0.303",
-                   "pid_Kd: 165.086"]}),
-    ("bed heater control", ("heater_bed", "control"),
-     {"heater_bed": HEATER_OPTIONS},
-     {"heater_bed": ["control: pid", "pid_Kp: 18.240", "pid_Ki: 0.558",
-                     "pid_Kd: 149.109"]}),
-    # No factory values: a wrong position_endstop drives the nozzle into the bed.
-    ("delta calibration", ("stepper_a", "position_endstop"),
-     {"printer": r"delta_radius", "stepper_a": DELTA_OPTIONS,
-      "stepper_b": DELTA_OPTIONS, "stepper_c": DELTA_OPTIONS},
-     None),
+
+
+def heater(name, section, kp, ki, kd):
+    return (name, (section, "control"), {section: HEATER_OPTIONS},
+            {section: ["control: pid", "pid_Kp: " + kp, "pid_Ki: " + ki,
+                       "pid_Kd: " + kd]})
+
+
+# No factory values: a wrong position_endstop drives the nozzle into the bed.
+DELTA_CALIBRATION = (
+    "delta calibration", ("stepper_a", "position_endstop"),
+    {"printer": r"delta_radius", "stepper_a": DELTA_OPTIONS,
+     "stepper_b": DELTA_OPTIONS, "stepper_c": DELTA_OPTIONS},
+    None)
+
+T1_CALIBRATION = [
+    heater("extruder heater control", "extruder", "14.155", "0.303", "165.086"),
+    heater("bed heater control", "heater_bed", "18.240", "0.558", "149.109"),
+    DELTA_CALIBRATION,
+]
+# The S1 and S1 Pro (same values): the bed has an inner (heater_bed) and an
+# outer zone (HotBed1), each with its own PID.
+S1_CALIBRATION = [
+    heater("extruder heater control", "extruder", "24.261", "1.304", "112.813"),
+    heater("bed heater control", "heater_bed", "42.423", "1.911", "235.447"),
+    heater("outer bed heater control", "heater_generic HotBed1",
+           "18.240", "0.558", "149.109"),
+    DELTA_CALIBRATION,
 ]
 
+# model: (name, file in config/ that printer_upstream.cfg includes, the
+# ADXL345 file in config/, CALIBRATION). The regular T1 uses the T1 Pro's.
+MODELS = {
+    "t1_pro": ("FLSun T1 Pro", "t1_pro.cfg", "adxl.cfg", T1_CALIBRATION),
+    "s1": ("FLSun S1", "s1.cfg", "s1_adxl.cfg", S1_CALIBRATION),
+    "s1_pro": ("FLSun S1 Pro", "s1_pro.cfg", "s1_adxl.cfg", S1_CALIBRATION),
+}
+DEFAULT_MODEL = "t1_pro"
+MODEL_INCLUDE_RE = re.compile(r"^\[include\s+flsun_klipper/(\w+)\.cfg\s*\]", re.M)
+
 HEADER = """\
-# printer.cfg for UPSTREAM Klipper on the FLSun T1 Pro, used while FLSUN_klipper
+# printer.cfg for UPSTREAM Klipper on the {name}, used while FLSUN_klipper
 # runs upstream Klipper. FLSun's printer.cfg stays as it was for FLSun's Klipper.
 #
-# The hardware and FLSun's macros come from flsun_klipper/t1_pro.cfg, which is
+# The hardware and FLSun's macros come from flsun_klipper/{cfg}, which is
 # updated with FLSUN_klipper. Add your own changes below it. The [include] lines
 # that plugins add to printer.cfg are copied into flsun_klipper_includes.cfg
 # each time Klipper starts, so you don't need to repeat them here.
 #
 # Made from printer.cfg on {date}: [probe] and the calibration below.
 
-[include flsun_klipper/t1_pro.cfg]
+[include flsun_klipper/{cfg}]
 [include flsun_klipper_includes.cfg]
 
 """
@@ -145,7 +177,7 @@ def section(text, name):
         if re.match(r"^\[", line):
             if inside:
                 break
-            inside = line.split("]")[0].strip("[ ").lower() == name
+            inside = line.split("]")[0].strip("[ ").lower() == name.lower()
         if inside:
             out.append(line.rstrip())
     while out and not out[-1].strip():
@@ -164,14 +196,14 @@ def option_lines(text, name, options):
             if re.match(r"^\s*(%s)\s*[:=]" % options, l, re.I)]
 
 
-def missing_calibration(upstream_text, stock_text):
+def missing_calibration(upstream_text, stock_text, calibration):
     """Sections with the CALIBRATION printer_upstream.cfg lacks, from
     printer.cfg's SAVE_CONFIG block, its main sections or the factory values.
     Returns (text, names of what was added, names of what wasn't found)."""
     config, saved = split_saved(upstream_text)
     stock_config, stock_saved = split_saved(stock_text)
     out, added, lost = [], [], []
-    for name, (key_section, key), sections, factory in CALIBRATION:
+    for name, (key_section, key), sections, factory in calibration:
         if any(option_lines(t, key_section, key) for t in (config, unsaved(saved))):
             continue
         for source, text in (("SAVE_CONFIG block", unsaved(stock_saved)),
@@ -238,6 +270,56 @@ def write(path, text):
     os.replace(tmp, path)
 
 
+def detect_model():
+    """(model, where it came from) for a printer without printer_upstream.cfg:
+    FLSun's product.ini, else FLSun's printer.cfg, else the T1 Pro."""
+    try:
+        m = re.search(r"^\s*ProductType\s*=\s*(\S+)", read(PRODUCT_INI), re.M)
+    except OSError:
+        m = None
+    if m:
+        product = m.group(1).lower()
+        if product in ("s1pro", "s1_pro"):
+            return "s1_pro", PRODUCT_INI
+        if product == "s1":
+            return "s1", PRODUCT_INI
+    try:
+        config = split_saved(read(STOCK_CFG))[0]
+    except OSError:
+        return DEFAULT_MODEL, "the default"
+    if section(config, "heater_generic HotBed1"):
+        # FLSun's S1 Pro printer.cfg differs from the S1's only in the fan.
+        pro = option_lines(config, "fan", "cycle_time") == ["cycle_time: 0.0001"]
+        return ("s1_pro" if pro else "s1"), STOCK_CFG
+    return DEFAULT_MODEL, STOCK_CFG
+
+
+def printer_model():
+    """(model, where it came from). FLSUN_KLIPPER_MODEL wins; then the model
+    file printer_upstream.cfg includes, so a printer keeps the model it was set
+    up with (edit that line to change it); then detect_model()."""
+    model = os.environ.get("FLSUN_KLIPPER_MODEL")
+    if model:
+        if model not in MODELS:
+            sys.exit("FLSUN_KLIPPER_MODEL=%s: not one of %s"
+                     % (model, ", ".join(sorted(MODELS))))
+        return model, "FLSUN_KLIPPER_MODEL"
+    try:
+        config = split_saved(read(UPSTREAM_CFG))[0]
+    except OSError:
+        return detect_model()
+    by_file = {cfg[:-4]: m for m, (_n, cfg, _a, _c) in MODELS.items()}
+    for name in MODEL_INCLUDE_RE.findall(config):
+        if name in by_file:
+            return by_file[name], UPSTREAM_CFG
+    return detect_model()
+
+
+def cmd_model():
+    model, source = printer_model()
+    print("%s (%s, from %s)" % (model, MODELS[model][0], source))
+
+
 def cmd_create():
     if os.path.exists(UPSTREAM_CFG):
         print("%s exists; left as it is" % UPSTREAM_CFG)
@@ -247,15 +329,20 @@ def cmd_create():
     probe = section(config, "probe")
     if not probe:
         sys.exit("No [probe] section in %s" % STOCK_CFG)
-    text = HEADER.format(date=time.strftime("%Y-%m-%d")) + probe + "\n\n"
-    extra, added, lost = missing_calibration(saved, config + saved)
+    model, source = printer_model()
+    name, cfg = MODELS[model][:2]
+    text = HEADER.format(date=time.strftime("%Y-%m-%d"), name=name, cfg=cfg) \
+        + probe + "\n\n"
+    extra, added, lost = missing_calibration(saved, config + saved,
+                                             MODELS[model][3])
     if extra:
         text += extra + "\n"
     if saved:
         text += saved.rstrip("\n") + "\n"
     write(UPSTREAM_CFG, text)
-    print("Wrote %s with [probe] and %s" % (
-        UPSTREAM_CFG, "the calibration" if saved else "no calibration"))
+    print("Wrote %s for the %s (model from %s) with [probe] and %s" % (
+        UPSTREAM_CFG, name, source,
+        "the calibration" if saved else "no calibration"))
     if added:
         print("Took the %s from printer.cfg" % ", ".join(added))
     if lost:
@@ -281,7 +368,8 @@ def fix_calibration():
         saved, _ = repair_saved(split_saved(stock_text)[1])
         if saved:
             notes.append("printer.cfg's SAVE_CONFIG block")
-    extra, added, lost = missing_calibration(config + saved, stock_text)
+    extra, added, lost = missing_calibration(config + saved, stock_text,
+                                             MODELS[printer_model()[0]][3])
     notes += ["the %s" % n for n in added]
     for n in lost:
         print("%s has no %s, and printer.cfg neither" % (UPSTREAM_CFG, n))
@@ -435,7 +523,7 @@ def cmd_includes():
                     lines.append("[include %s]" % n)
     mcu_version = flashed_mcu_version()
     if mcu_version:
-        lines.append(ADXL_INCLUDE % mcu_version)
+        lines.append(ADXL_INCLUDE % (MODELS[printer_model()[0]][2], mcu_version))
         # SHAPER_CALIBRATE needs numpy; an update may come without install.sh.
         cmd_numpy()
     text = ("# Written by FLSUN_klipper each time upstream Klipper starts: the [include]\n"
@@ -492,7 +580,7 @@ def cmd_extras():
 
 if __name__ == "__main__":
     commands = {"create": cmd_create, "includes": cmd_includes,
-                "extras": cmd_extras, "numpy": cmd_numpy}
+                "extras": cmd_extras, "numpy": cmd_numpy, "model": cmd_model}
     if len(sys.argv) != 2 or sys.argv[1] not in commands:
         sys.exit(__doc__)
     commands[sys.argv[1]]()
