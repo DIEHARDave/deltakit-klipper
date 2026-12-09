@@ -96,7 +96,10 @@ right after the backup.
 
 ## The S1 and S1 Pro (not tried yet)
 
-Nobody has run this on an S1 or S1 Pro yet. What's known comes from the stock
+**EXPERIMENTAL.** Nobody has run this on an S1 or S1 Pro yet. If you run into
+problems, please report them in an
+[issue](https://github.com/DIEHARDave/deltakit-klipper/issues), with the output
+of `mcu_update.py`. What's known comes from the stock
 mainboard dumps published with Guilouz's FLSun S1 Open Source Edition:
 
 - **S1:** the same STM32F103 as the T1 Pro, with the same MKS Robin Nano

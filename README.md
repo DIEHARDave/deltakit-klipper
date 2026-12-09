@@ -15,7 +15,7 @@
 
 Runs current upstream [Klipper](https://github.com/Klipper3d/klipper) on the **FLSun T1 Pro**, in place of FLSun's 2022 fork, and updates it from Mainsail's or Fluidd's update manager like any other Klipper. Klipper v0.13 and v0.14 are both supported.
 
-> **FLSun S1 and S1 Pro: ready to try, not yet tried.** The S1 config is made from FLSun's stock S1 files and passes the offline checks, but nobody has run it on an S1 yet. See [FLSun S1 and S1 Pro](#flsun-s1-and-s1-pro-untested) before installing, and please report how it goes in an [issue](https://github.com/DIEHARDave/deltakit-klipper/issues).
+> **FLSun S1 and S1 Pro: EXPERIMENTAL.** The S1 config is made from FLSun's stock S1 files and passes the offline checks, but nobody has run it on an S1 yet. See [FLSun S1 and S1 Pro](#flsun-s1-and-s1-pro-experimental) before installing, and if you run into problems, please report them in an [issue](https://github.com/DIEHARDave/deltakit-klipper/issues). Reports that it works help too.
 
 The mainboard isn't flashed: upstream Klipper talks to FLSun's mainboard firmware as it is. FLSun's Klipper, its `printer.cfg` and its service stay on the printer untouched, and one command switches between the two.
 
@@ -52,7 +52,7 @@ FLSun changed about 900 lines of Klipper and added a closed-source library. Thes
 
 ## Requirements
 
-- A T1 Pro with FLSun's firmware 1.0.0.6 (FLSun's Klipper reports `1.0.1.5`; the mainboard reports `v0.10.0-439-gdfa5afdf`). For the S1 and S1 Pro, see [below](#flsun-s1-and-s1-pro-untested).
+- A T1 Pro with FLSun's firmware 1.0.0.6 (FLSun's Klipper reports `1.0.1.5`; the mainboard reports `v0.10.0-439-gdfa5afdf`). For the S1 and S1 Pro, see [below](#flsun-s1-and-s1-pro-experimental).
 - [FLSUN_moonraker](https://github.com/DIEHARDave/deltakit-moonraker). Upstream Klipper's Python packages need Python 3.10 or newer and a working compiler, and FLSun's image has neither; FLSUN_moonraker installs both.
 - About 300 MB free.
 
@@ -126,9 +126,17 @@ FLSUN_klipper works with FLSun's mainboard firmware as it is. Flashing the mainb
 sudo python3 ~/FLSUN_klipper/mcu/mcu_update.py
 ```
 
-## FLSun S1 and S1 Pro (untested)
+## FLSun S1 and S1 Pro (EXPERIMENTAL)
 
 **Nobody has run this on an S1 or S1 Pro yet.** Everything below comes from FLSun's S1 and S1 Pro update packages (S1 1.0.7.1 to 1.0.8.2, S1 Pro 1.0.0.11 to 1.0.1.1) and the stock mainboard dumps published with Guilouz's FLSun S1 Open Source Edition. The config loads and its macros run in upstream Klipper's offline batch mode, against both FLSun's mainboard firmware and the bundled firmware. That catches config errors, not wrong pins or wrong temperatures. If you try it, stay at the printer for the first homing and heat-up, and keep your hand near the power switch.
+
+**Please report what you find**, problems or success, in an [issue](https://github.com/DIEHARDave/deltakit-klipper/issues). Include:
+
+- The model (S1 or S1 Pro) and FLSun firmware version.
+- What happened, and what you expected.
+- `~/printer_data/logs/klippy.log` from that start of Klipper.
+
+Start with FLSun's mainboard firmware and leave [the mainboard](#the-mainboard-optional) flash for later: it's the least tried part on the S1s.
 
 **Why it should work:** the S1's Linux board is the T1's (Rockchip RV1126, Debian 10, the same `/home/pi` layout), so the install, [FLSUN_moonraker](https://github.com/DIEHARDave/deltakit-moonraker), [FLSUN_Updater](https://github.com/DIEHARDave/deltakit-updater) and switching work the same way (none of them has been tried on an S1 either). The S1's mainboard runs the T1 Pro's exact firmware (`v0.10.0-439-gdfa5afdf`), the S1 Pro's the regular T1's (`v1.0.6.3`), and Klipper takes the pins from the config. Every S1 and S1 Pro release in that range has the same pins, so any of those versions should do.
 
