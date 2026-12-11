@@ -1,5 +1,5 @@
 #!/bin/bash
-# Switch the FLSun T1 Pro or T1 between FLSun's stock Klipper and upstream Klipper.
+# Switch the FLSun T1 Pro, T1, S1 or V400 between FLSun's stock Klipper and upstream Klipper.
 #
 #   sudo ~/FLSUN_klipper/scripts/switch_klipper.sh upstream   ~/klipper-upstream, printer_upstream.cfg
 #   sudo ~/FLSUN_klipper/scripts/switch_klipper.sh stock      FLSun's ~/klipper, printer.cfg
@@ -56,6 +56,28 @@ is_stock() {
     return 1
 }
 
+# Where Moonraker looks for Klipper: klippy_uds_address in Moonraker's config (FLSun's
+# V400 Moonraker: /tmp/klippy_uds-1), else Moonraker's default in printer_data/comms.
+# The config is MOONRAKER_CONF of moonraker.service (the V400's), else the usual one.
+service_env() {
+    systemctl show "$1" -p Environment --value 2>/dev/null | tr ' ' '\n' | sed -n "s/^$2=//p" | head -1
+}
+klippy_socket() {
+    local conf s
+    conf=$(service_env moonraker MOONRAKER_CONF)
+    [ -n "$conf" ] || conf=$HOME_PI/printer_data/config/moonraker.conf
+    s=$(sed -n 's/^[[:space:]]*klippy_uds_address[[:space:]]*[:=][[:space:]]*\([^#[:space:]]*\).*/\1/p' "$conf" 2>/dev/null | head -1)
+    s=${s/#\~/$HOME_PI}
+    echo "${s:-$HOME_PI/printer_data/comms/klippy.sock}"
+}
+# The serial pseudo-terminal: where FLSun's service put it (the V400's KLIPPER_PRINTER),
+# else printer_data/comms.
+klippy_pty() {
+    local p
+    p=$(service_env klipper KLIPPER_PRINTER)
+    echo "${p:-$HOME_PI/printer_data/comms/klippy.serial}"
+}
+
 refuse_if_flashed() {
     local v; v=$(mcu_version)
     [ -n "$v" ] && ! is_stock "$v" || return 0
@@ -80,7 +102,7 @@ upstream)
     done
     refuse_if_printing
     cat > "$ENV_UP" <<EOF
-KLIPPER_ARGS="$HOME_PI/klipper-upstream/klippy/klippy.py $HOME_PI/printer_data/config/printer_upstream.cfg -I $HOME_PI/printer_data/comms/klippy.serial -l $LOG -a $HOME_PI/printer_data/comms/klippy.sock"
+KLIPPER_ARGS="$HOME_PI/klipper-upstream/klippy/klippy.py $HOME_PI/printer_data/config/printer_upstream.cfg -I $(klippy_pty) -l $LOG -a $(klippy_socket)"
 EOF
     chown pi:pi "$ENV_UP"
     mkdir -p "$DROPIN_DIR"

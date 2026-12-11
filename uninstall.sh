@@ -20,9 +20,15 @@ msg "Switching the klipper service back to FLSun's Klipper"
 sudo bash "${REPO_DIR}/scripts/switch_klipper.sh" stock \
     || die "couldn't switch back; nothing was removed"
 
+# Where printer_upstream.cfg really is (on the V400, ~/printer_data/config is a link).
+KEPT_IN="$(readlink -f "$CONFIG_DIR")"
+
 msg "Removing upstream Klipper and its Python environment"
 rm -rf "${HOME}/klipper-upstream" "${HOME}/klippy-env-upstream"
 rm -f "${HOME}/printer_data/systemd/klipper_upstream.env"
 rm -f "${CONFIG_DIR}/flsun_klipper" "${CONFIG_DIR}/flsun_klipper_includes.cfg"
+# The V400: takes ~/printer_data away again if nothing else of DeltaKit uses it.
+# FLSun's folders, and printer_upstream.cfg in them, stay.
+bash "${REPO_DIR}/scripts/legacy_layout.sh" remove klipper
 
-msg "Done. printer_upstream.cfg is kept in ${CONFIG_DIR}."
+msg "Done. printer_upstream.cfg is kept in ${KEPT_IN}."

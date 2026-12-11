@@ -1,13 +1,16 @@
 #!/bin/bash
-# Runs upstream Klipper on the FLSun T1 Pro (and T1, S1, S1 Pro), beside FLSun's own.
+# Runs upstream Klipper on the FLSun T1 Pro (and T1, S1, S1 Pro, V400), beside FLSun's own.
 # Run as the pi user from the cloned repo: ~/FLSUN_klipper/install.sh
 #
+#   0. on the V400 (FLSun's older ~/klipper_config layout), makes ~/printer_data
+#      from links into FLSun's folders (scripts/legacy_layout.sh; nothing moved),
 #   1. clones upstream Klipper into ~/klipper-upstream, with its own Python
-#      environment in ~/klippy-env-upstream (Python 3.10 or newer),
+#      environment in ~/klippy-env-upstream (Python 3.10 or newer; 3.8 on the
+#      V400's Ubuntu 20.04),
 #   2. links this repo's config into ~/printer_data/config/flsun_klipper and
 #      writes printer_upstream.cfg from printer.cfg ([probe] and calibration),
 #      for the printer model flsun_klipper_cfg.py finds (FLSUN_KLIPPER_MODEL=
-#      t1_pro, s1 or s1_pro sets it on a first install),
+#      t1_pro, s1, s1_pro or v400 sets it on a first install),
 #   3. points the klipper service at upstream Klipper with a systemd drop-in.
 #      If it doesn't come up ready, the service is switched back to FLSun's
 #      Klipper and the install fails.
@@ -36,6 +39,9 @@ msg() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" -ne 0 ] || die "run as the pi user, not root (sudo is used where needed)"
+# The V400 keeps FLSun's older layout (~/klipper_config/printer_1, ~/klipper_logs,
+# ~/gcode_files): ~/printer_data is made from links into it. Nothing else changes.
+bash "${REPO_DIR}/scripts/legacy_layout.sh" setup klipper
 [ -f "${CONFIG_DIR}/printer.cfg" ] || die "${CONFIG_DIR}/printer.cfg not found"
 
 # For unattended runs: SUDO_ASKPASS=<script that prints pi's password>.
@@ -48,13 +54,14 @@ case "$(curl -s --max-time 5 "http://127.0.0.1:7125/printer/objects/query?print_
 esac
 
 # --- Python and compiler -------------------------------------------------------------
-# FLSun's image has Python 3.7 and no compiler. FLSUN_moonraker installs
-# Python 3.13 into /usr/local and puts the compiler back.
+# FLSun's T1/S1 image has Python 3.7 and no compiler. FLSUN_moonraker installs
+# Python 3.13 into /usr/local and puts the compiler back. The V400's Ubuntu 20.04
+# has Python 3.8 and a compiler; upstream Klipper still runs on 3.8.
 PY=""
-for v in 3.13 3.12 3.11 3.10; do
+for v in 3.13 3.12 3.11 3.10 3.9 3.8; do
     if command -v "python$v" > /dev/null; then PY="$(command -v "python$v")"; break; fi
 done
-[ -n "$PY" ] || die "Python 3.10 or newer not found. Install FLSUN_moonraker first (https://github.com/DIEHARDave/deltakit-moonraker); it adds Python 3.13 and the compiler."
+[ -n "$PY" ] || die "Python 3.8 or newer not found. Install FLSUN_moonraker first (https://github.com/DIEHARDave/deltakit-moonraker); it adds Python 3.13 and the compiler."
 echo 'int main(void){return 0;}' > /tmp/flsun_klipper_cc.c
 gcc -o /tmp/flsun_klipper_cc /tmp/flsun_klipper_cc.c 2> /dev/null \
     || die "the C compiler doesn't work. Install FLSUN_moonraker first; it puts the compiler back."
@@ -84,7 +91,14 @@ REQS="${KLIPPER_DIR}/scripts/klippy-requirements.txt"
 STAMP="${KLIPPY_ENV}/.flsun_klipper_requirements"
 if [ ! -x "${KLIPPY_ENV}/bin/python" ]; then
     msg "Creating ${KLIPPY_ENV}"
-    "$PY" -m venv "$KLIPPY_ENV"
+    # The V400's Python 3.8 has no ensurepip (python3-venv isn't installed), but
+    # FLSun's image has virtualenv, which brings its own pip.
+    if ! "$PY" -m venv "$KLIPPY_ENV" 2> /dev/null; then
+        rm -rf "$KLIPPY_ENV"
+        command -v virtualenv > /dev/null \
+            || die "$PY can't make a virtual environment (no ensurepip) and virtualenv isn't installed"
+        virtualenv -q -p "$PY" "$KLIPPY_ENV"
+    fi
 fi
 if ! cmp -s "$REQS" "$STAMP"; then
     msg "Installing Klipper's Python packages (greenlet, cffi and msgspec are compiled; about 5 minutes)"
