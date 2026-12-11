@@ -17,6 +17,8 @@ Runs current upstream [Klipper](https://github.com/Klipper3d/klipper) on the **F
 
 > **FLSun S1 and S1 Pro: EXPERIMENTAL.** The S1 config is made from FLSun's stock S1 files and passes the offline checks, but nobody has run it on an S1 yet. See [FLSun S1 and S1 Pro](#flsun-s1-and-s1-pro-experimental) before installing, and if you run into problems, please report them in an [issue](https://github.com/DIEHARDave/deltakit-klipper/issues). Reports that it works help too.
 
+> **FLSun V400: EXPERIMENTAL, not run on a V400 yet.** The V400 config is made from FLSun's Speeder Pad image V1.4 and passes the offline checks. The Speeder Pad keeps FLSun's older folder layout, which the install leaves where it is. See [FLSun V400](#flsun-v400-experimental) first.
+
 The mainboard isn't flashed: upstream Klipper talks to FLSun's mainboard firmware as it is. FLSun's Klipper, its `printer.cfg` and its service stay on the printer untouched, and one command switches between the two.
 
 ## What it does
@@ -38,6 +40,7 @@ FLSun changed about 900 lines of Klipper and added a closed-source library. Thes
 | `F106 S0/S1` chamber light | Same command, from `extras/t1_box_light.py` |
 | Loaded the `default` bed mesh at startup | Same |
 | Power loss recovery: saved the print at each layer change and offered to continue | Same, with a prompt in Mainsail and Fluidd ([below](#power-loss-recovery)) |
+| `M205 X` set the square corner velocity | Same, as a macro |
 | Used the slicer's `ACCEL_TO_DECEL` | Upstream dropped it and ignores it, which made prints 15–30% slower. `SET_VELOCITY_LIMIT` turns it into the equivalent `MINIMUM_CRUISE_RATIO`. |
 | Looser heater checks for the extruder | Same values (`[verify_heater extruder]`) |
 
@@ -46,13 +49,13 @@ FLSun changed about 900 lines of Klipper and added a closed-source library. Thes
 - **No ADXL345 (resonance measurement) on FLSun's mainboard firmware,** which speaks an older protocol. Your input shaper values keep working; to measure again, [flash the mainboard](mcu/README.md) or see [Input shaping](#input-shaping).
 - **No size calibration** (`SIZE_ANALYZE`, `M101`, `x_offset`/`y_offset` in `[printer]`). It does nothing unless you ran FLSun's size calibration.
 - **No FLSun bed-mesh adjustments.** FLSun's Klipper added a fixed 0.08 mm pattern to every new 7×7 mesh and lowered Z slightly along moves longer than 10 mm. Meshes made with FLSun's Klipper already include the first. If first layers look different from before, this is the place to look.
-- **FLSun-only commands are gone:** `F100`, `F102`–`F104`, `F108`, `F109`, `M108`, `M101`, `M205`, `M665`, `PRINTER_WORKMODE`. The stock macros no longer use them.
+- **FLSun-only commands are gone:** `F100`, `F102`–`F104`, `F108`, `F109`, `M108`, `M101`, `M665`, `PRINTER_WORKMODE`. The stock macros no longer use them.
 - The extruder's `min_temp` is 0 °C instead of -200 °C, so a broken thermistor stops the printer.
 - With FLSun's mainboard firmware, Klipper reports two warnings at every start: the firmware is missing `spi_set_sw_bus` and `STEPPER_STEP_BOTH_EDGE`. They're harmless; [flashing the mainboard](mcu/README.md) removes them.
 
 ## Requirements
 
-- A T1 Pro with FLSun's firmware 1.0.0.6 (FLSun's Klipper reports `1.0.1.5`; the mainboard reports `v0.10.0-439-gdfa5afdf`). For the S1 and S1 Pro, see [below](#flsun-s1-and-s1-pro-experimental).
+- A T1 Pro with FLSun's firmware 1.0.0.6 (FLSun's Klipper reports `1.0.1.5`; the mainboard reports `v0.10.0-439-gdfa5afdf`). For the S1 and S1 Pro, see [below](#flsun-s1-and-s1-pro-experimental); for the V400, [further below](#flsun-v400-experimental).
 - [DeltaKit Moonraker](https://github.com/DIEHARDave/deltakit-moonraker). Upstream Klipper's Python packages need Python 3.10 or newer and a working compiler, and FLSun's image has neither; DeltaKit Moonraker installs both.
 - About 300 MB free.
 
@@ -188,16 +191,78 @@ On top of the [T1 list](#whats-different) (no ADXL345 on FLSun's mainboard firmw
 
 **The mainboard:** `mcu_update.py` takes the T1 Pro's card route on the S1 and the regular T1's no-bootloader route on the S1 Pro. Both are untried on the S1s; see [mcu/README.md](mcu/README.md#the-s1-and-s1-pro-not-tried-yet).
 
+## FLSun V400 (EXPERIMENTAL)
+
+**Nobody has run this on a V400 yet.** The config comes from the `printer.cfg` in FLSun's Speeder Pad image V1.4 (`#Vol:1.4 2023-06-21`). It loads, and its macros run, in upstream Klipper's offline batch mode against FLSun's mainboard firmware. That catches config errors, not wrong pins or wrong temperatures. If you try it, stay at the printer for the first homing and heat-up, and keep your hand near the power switch.
+
+**Please report what you find**, problems or success, in an [issue](https://github.com/DIEHARDave/deltakit-klipper/issues). Include:
+
+- The Speeder Pad image version (`#Vol:` at the top of FLSun's `printer.cfg`) and whether you changed the mainboard or Klipper before.
+- What happened, and what you expected.
+- `~/klipper_logs/klippy.log` from that start of Klipper.
+
+**Only the stock V400 is covered:** FLSun's Speeder Pad and FLSun's MKS Robin Nano V2 mainboard (STM32F103) with FLSun's firmware. V400s fitted with another board (the GD32F303 "Nano V2.1" clone, MKS Nano V3, BTT SKR 3) have other pins. If you already moved your V400 to mainline Klipper with KIAUH, you don't need this plugin.
+
+**Why it should work:** the V400's mainboard runs the same firmware as the T1 Pro and the S1, byte for byte (`v0.10.0-439-gdfa5afdf`), and Klipper takes the pins from the config. Install the plugins in this order: [DeltaKit Moonraker](https://github.com/DIEHARDave/deltakit-moonraker#flsun-v400-experimental) first, then this one. [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater#the-v400-experimental) does that by itself.
+
+### The Speeder Pad's folders
+
+The Speeder Pad isn't the T1's Linux board. It runs Ubuntu 20.04, FLSun's Klipper runs on Python 2.7, and FLSun's files are in an older layout: `~/klipper_config/printer_1`, `~/klipper_logs` and `~/gcode_files`. FLSun's factory reset, USB and printer-switch scripts use those paths.
+
+The install moves none of them. It makes `~/printer_data` out of links into them, as DeltaKit's parts expect, plus two folders of its own:
+
+| `~/printer_data/...` | Is |
+|---|---|
+| `config` | a link to `~/klipper_config/printer_1` |
+| `logs` | a link to `~/klipper_logs` |
+| `gcodes` | a link to `~/gcode_files` |
+| `comms`, `systemd` | new folders, used only by DeltaKit |
+
+DeltaKit Klipper, DeltaKit Moonraker and DeltaKit Updater share it. Uninstalling the last of them removes `~/printer_data`, and FLSun's folders are as they were.
+
+`printer_upstream.cfg` and the `flsun_klipper/` folder end up in `~/klipper_config/printer_1`, beside FLSun's `printer.cfg`. Upstream Klipper prints from `~/printer_data/gcodes`, which is FLSun's `~/gcode_files`.
+
+### Which printer it sets up for
+
+`install.sh` picks the V400 when `printer.cfg` has TMC2209 drivers (`[tmc2209 stepper_a]`) and a `print_radius` of 145 mm or more. `printer_upstream.cfg` then includes `flsun_klipper/v400.cfg`, and keeps that from then on. To check what it picked, or to set the model on the first install:
+
+```sh
+python3 ~/FLSUN_klipper/scripts/flsun_klipper_cfg.py model
+FLSUN_KLIPPER_MODEL=v400 ~/FLSUN_klipper/install.sh
+```
+
+The heater PIDs and the delta calibration come from FLSun's `printer.cfg`, as on the T1.
+
+### What's different on the V400
+
+- **The ADXL345 isn't set up.** On the V400 it sits on its own USB board, with that board's serial number in FLSun's `adxl345/adxl345.cfg`, so there's no shared file for it. To use it, copy its `[mcu adxl345Mcu]`, `[adxl345]` and `[resonance_tester]` sections into `printer_upstream.cfg`. Its board runs Klipper firmware too, and with upstream Klipper it may need current firmware. Your input shaper values keep working either way.
+- **Delta calibration saves everything.** FLSun's Klipper never saved `delta_radius` or the tower angles after `DELTA_CALIBRATE`. Upstream Klipper saves them all, as Klipper intends. FLSun's `M665 A B C` (add to the arm lengths) isn't available.
+- **`M205 X`** (square corner velocity) works, as a macro.
+- **[Power loss recovery](#power-loss-recovery)** is added, as on the T1. The V400 has no power-loss signal from its power supply, so it resumes from the start of the layer saved last.
+- The two firmware warnings at every start are the same as on the T1.
+
+### Going back to FLSun's Klipper
+
+FLSun's Klipper, its `printer.cfg` and `klipper.service` aren't changed, so the way back is the same as on the T1 (not tried on a V400 yet):
+
+```sh
+sudo ~/FLSUN_klipper/scripts/switch_klipper.sh stock
+```
+
+[Uninstall](#uninstall) removes this plugin, and with it `~/printer_data` once no other DeltaKit part uses it.
+
+**The mainboard:** `mcu_update.py` treats the V400's mainboard like the T1 Pro's (bootloader, update from the mainboard's SD card). It hasn't been tried on a V400. Leave it for later; upstream Klipper works with FLSun's firmware.
+
 ## Testing changes
 
 `test/check_config.sh` loads the config with upstream Klipper on any Linux PC (WSL works), against the command dictionary of FLSun's mainboard firmware, and runs `test/commands.gcode`. It catches config errors and commands the stock mainboard firmware doesn't have, without a printer:
 
 ```sh
 test/check_config.sh ~/klipper ~/klippy-env/bin/python
-MODEL=s1 test/check_config.sh ~/klipper ~/klippy-env/bin/python       # or MODEL=s1_pro
+MODEL=s1 test/check_config.sh ~/klipper ~/klippy-env/bin/python       # or MODEL=s1_pro, MODEL=v400
 ```
 
-For the S1s it uses FLSun's stock S1 `printer.cfg` (`test/s1/`), and `test/s1/commands.gcode` also checks the two bed zones after each `M140`/`M190`, the part fan of the model and the ADXL345 include. A third argument, a firmware build's `klipper.dict` (for example `mcu/firmware/klipper.dict`), checks against a flashed mainboard instead. `python3 test/test_model.py` tests how the printer model is picked.
+For the S1s it uses FLSun's stock S1 `printer.cfg` (`test/s1/`), and `test/s1/commands.gcode` also checks the two bed zones after each `M140`/`M190`, the part fan of the model and the ADXL345 include. A third argument, a firmware build's `klipper.dict` (for example `mcu/firmware/klipper.dict`), checks against a flashed mainboard instead. For the V400 it uses FLSun's V1.4 `printer.cfg` (`test/v400/`). `python3 test/test_model.py` tests how the printer model is picked, and `test/test_legacy_layout.sh` tests the V400's `~/printer_data` links.
 
 ## Uninstall
 
