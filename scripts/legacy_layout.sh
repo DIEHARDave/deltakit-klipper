@@ -21,6 +21,9 @@
 # DeltaKit parts using the layout; "remove" only takes it away when none is left.
 #
 # Run as the pi user. Does nothing on a printer that has its own ~/printer_data.
+#
+# Shared, unchanged, by deltakit-klipper (scripts/legacy_layout.sh) and
+# deltakit-moonraker (legacy_layout.sh): keep the copies the same.
 set -eu
 
 DATA="${HOME}/printer_data"
