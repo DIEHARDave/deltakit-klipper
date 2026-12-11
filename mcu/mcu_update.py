@@ -65,7 +65,7 @@ RDP_OFF_HEX = "a55a"
 # The mainboard layout FLSun's stock firmware dumps show: the S1's matches the
 # T1 Pro's (MKS Robin Nano bootloader, v0.10.0-439), the S1 Pro's the regular
 # T1's (no bootloader, v1.0.6.3). A T1 can be either.
-EXPECTED_NO_BOOTLOADER = {"s1": False, "s1_pro": True}
+EXPECTED_NO_BOOTLOADER = {"s1": False, "s1_pro": True, "v400": False}
 
 STEPS = ["check", "backup", "card", "flash", "power_cycle", "verify",
          "probe", "resonances", "done"]
@@ -240,8 +240,8 @@ def cfg_module():
 
 
 def printer_model():
-    """(model, where it came from): t1_pro (also the regular T1), s1 or
-    s1_pro, as flsun_klipper_cfg.py sets the config up."""
+    """(model, where it came from): t1_pro (also the regular T1), s1, s1_pro
+    or v400, as flsun_klipper_cfg.py sets the config up."""
     try:
         return cfg_module().printer_model()
     except (Exception, SystemExit) as e:
@@ -258,11 +258,14 @@ def board_label(state, no_bootloader):
         return "S1"
     if model == "s1_pro":
         return "S1 Pro"
+    if model == "v400":
+        return "V400"
     return "regular T1" if no_bootloader else "T1 Pro"
 
 
 def adxl_file(state):
-    """The ADXL345 config file includes adds once the mainboard is flashed."""
+    """The ADXL345 config file includes adds once the mainboard is flashed;
+    None on the V400, whose ADXL345 is on its own USB board."""
     try:
         return cfg_module().MODELS[model_of(state)][2]
     except (Exception, SystemExit):
@@ -433,6 +436,10 @@ def note_no_bootloader(state):
         note("The S1 mainboards seen so far have the T1 Pro's bootloader; "
              "this one has none.\n       Carrying on with the no-bootloader "
              "updater, which checks the layout itself.")
+    if model == "v400":
+        note("The V400's stock mainboard has the T1 Pro's bootloader; this one "
+             "has none.\n       Carrying on with the no-bootloader updater, "
+             "which checks the layout itself.")
     if model == "s1_pro":
         note("Not tried on an S1 Pro yet: its stock firmware is the regular "
              "T1's (same layout),\n       so the same flasher applies. It "
@@ -884,7 +891,9 @@ def step_verify(state):
         adxl = ("[include flsun_klipper/%s]" % adxl_cfg) in open(INCLUDES_CFG).read()
     except OSError:
         adxl = False
-    if adxl:
+    if not adxl_cfg:
+        say("  The ADXL345 is on its own board (V400): not checked here.")
+    elif adxl:
         ok("%s is included" % adxl_cfg)
     else:
         bad("%s isn't included in %s" % (adxl_cfg, INCLUDES_CFG))
@@ -901,9 +910,11 @@ def step_verify(state):
         bad("numpy isn't installed")
         failures += 1
     t0 = time.time()
-    done, err = gcode("ACCELEROMETER_QUERY")
+    done, err = gcode("ACCELEROMETER_QUERY") if adxl_cfg else (True, None)
     values = [m for m in console_since(t0) if "accelerometer values" in m]
-    if done and values:
+    if not adxl_cfg:
+        pass
+    elif done and values:
         ok("ADXL345 answers: %s" % values[-1].lstrip("/ "))
     else:
         bad("ACCELEROMETER_QUERY failed: %s" % (err or "no answer"))
@@ -945,6 +956,10 @@ def step_probe(state):
 
 def step_resonances(state):
     heading(8, "MEASURING_RESONANCES")
+    if not adxl_file(state):
+        say("Skipped: the ADXL345 is on its own board (V400), not set up by "
+            "FLSUN_klipper.")
+        return True
     say("Homes, shakes the printer at 20 mm above the bed center with the "
         "ADXL345 measuring,\nworks out the input shaper (about 1 minute on "
         "this board), saves it with\nSAVE_CONFIG and restarts Klipper. It's "

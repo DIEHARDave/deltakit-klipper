@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Config files for upstream Klipper on the FLSun T1, T1 Pro, S1 and S1 Pro.
+"""Config files for upstream Klipper on the FLSun T1, T1 Pro, S1, S1 Pro and V400.
 
     flsun_klipper_cfg.py create    Write printer_upstream.cfg, if it doesn't exist,
                                    from FLSun's printer.cfg: its [probe] section and
@@ -10,7 +10,8 @@
                                    lines of printer.cfg, where plugins add theirs,
                                    with stock-only files swapped for upstream ones,
                                    plus the printer's ADXL345 config (adxl.cfg,
-                                   s1_adxl.cfg) once the mainboard is flashed.
+                                   s1_adxl.cfg) once the mainboard is flashed (the
+                                   V400's ADXL345 is on its own board: none).
                                    Also links the modules (as extras does) and adds
                                    what create would have to a printer_upstream.cfg
                                    that lacks it, and a new input shaper
@@ -23,7 +24,7 @@
                                    SHAPER_CALIBRATE). includes does this too
                                    once the mainboard is flashed.
     flsun_klipper_cfg.py model     Print the printer model these use (t1_pro,
-                                   s1 or s1_pro) and where it came from.
+                                   s1, s1_pro or v400) and where it came from.
 
 Standard library only, and Python 3.7, so FLSun's system Python can run it.
 """
@@ -115,13 +116,22 @@ S1_CALIBRATION = [
            "18.240", "0.558", "149.109"),
     DELTA_CALIBRATION,
 ]
+# The V400 (FLSun's printer.cfg of Speeder Pad image V1.4; V1.2 has the same).
+V400_CALIBRATION = [
+    heater("extruder heater control", "extruder", "18.240", "0.558", "149.109"),
+    heater("bed heater control", "heater_bed", "80.041", "2.422", "300.123"),
+    DELTA_CALIBRATION,
+]
 
 # model: (name, file in config/ that printer_upstream.cfg includes, the
-# ADXL345 file in config/, CALIBRATION). The regular T1 uses the T1 Pro's.
+# ADXL345 file in config/ or None, CALIBRATION). The regular T1 uses the T1
+# Pro's. The V400's ADXL345 is on its own USB board with its own serial number,
+# so there is no shared file for it.
 MODELS = {
     "t1_pro": ("FLSun T1 Pro", "t1_pro.cfg", "adxl.cfg", T1_CALIBRATION),
     "s1": ("FLSun S1", "s1.cfg", "s1_adxl.cfg", S1_CALIBRATION),
     "s1_pro": ("FLSun S1 Pro", "s1_pro.cfg", "s1_adxl.cfg", S1_CALIBRATION),
+    "v400": ("FLSun V400", "v400.cfg", None, V400_CALIBRATION),
 }
 DEFAULT_MODEL = "t1_pro"
 MODEL_INCLUDE_RE = re.compile(r"^\[include\s+flsun_klipper/(\w+)\.cfg\s*\]", re.M)
@@ -270,6 +280,19 @@ def write(path, text):
     os.replace(tmp, path)
 
 
+def is_v400(config):
+    """FLSun's V400 printer.cfg: TMC2209 drivers (the T1s have TMC5160, the S1s
+    none on the towers) and a 152 mm print radius. The Super Racer, which also
+    runs on a Speeder Pad, has no [tmc2209] sections and a 132 mm radius."""
+    if not section(config, "tmc2209 stepper_a"):
+        return False
+    radius = option_lines(config, "printer", "print_radius")
+    try:
+        return float(re.split(r"[:=]", radius[0], maxsplit=1)[1].split("#")[0]) >= 145
+    except (IndexError, ValueError):
+        return False
+
+
 def detect_model():
     """(model, where it came from) for a printer without printer_upstream.cfg:
     FLSun's product.ini, else FLSun's printer.cfg, else the T1 Pro."""
@@ -291,6 +314,8 @@ def detect_model():
         # FLSun's S1 Pro printer.cfg differs from the S1's only in the fan.
         pro = option_lines(config, "fan", "cycle_time") == ["cycle_time: 0.0001"]
         return ("s1_pro" if pro else "s1"), STOCK_CFG
+    if is_v400(config):
+        return "v400", STOCK_CFG
     return DEFAULT_MODEL, STOCK_CFG
 
 
@@ -523,7 +548,9 @@ def cmd_includes():
                     lines.append("[include %s]" % n)
     mcu_version = flashed_mcu_version()
     if mcu_version:
-        lines.append(ADXL_INCLUDE % (MODELS[printer_model()[0]][2], mcu_version))
+        adxl = MODELS[printer_model()[0]][2]
+        if adxl:
+            lines.append(ADXL_INCLUDE % (adxl, mcu_version))
         # SHAPER_CALIBRATE needs numpy; an update may come without install.sh.
         cmd_numpy()
     text = ("# Written by FLSUN_klipper each time upstream Klipper starts: the [include]\n"

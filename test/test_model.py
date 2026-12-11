@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Which printer flsun_klipper_cfg.py sets up: t1_pro (also the regular T1),
-s1 or s1_pro, and what follows from that (the model file printer_upstream.cfg
+s1, s1_pro or v400, and what follows from that (the model file printer_upstream.cfg
 includes, the ADXL345 file, the heater control it adds).
 
     python3 test/test_model.py
@@ -17,6 +17,7 @@ from unittest import mock
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T1_CFG = os.path.join(REPO, "test", "printer.cfg")
 S1_CFG = os.path.join(REPO, "test", "s1", "printer.cfg")
+V400_CFG = os.path.join(REPO, "test", "v400", "printer.cfg")
 
 
 def load(name, path):
@@ -76,6 +77,25 @@ class Model(unittest.TestCase):
         self.stock(S1_CFG, fan_cycle_time="0.0001")
         self.assertEqual(self.model(), "s1_pro")
 
+    def test_v400_printer_cfg(self):
+        self.stock(V400_CFG)
+        self.assertEqual(self.cfg.printer_model(), ("v400", self.cfg.STOCK_CFG))
+
+    def test_v400_not_super_racer(self):
+        # FLSun's Super Racer printer.cfg (also a Speeder Pad): no [tmc2209]
+        # sections, print_radius 132. With TMC2209s added but the SR's radius
+        # it still isn't a V400.
+        with open(V400_CFG, encoding="utf-8") as f:
+            text = f.read()
+        sr = text.replace("print_radius: 152", "print_radius: 132")
+        with open(self.cfg.STOCK_CFG, "w", encoding="utf-8") as f:
+            f.write(sr)
+        self.assertEqual(self.model(), "t1_pro")
+        no_tmc = text.replace("[tmc2209 ", "[tmc_none ")
+        with open(self.cfg.STOCK_CFG, "w", encoding="utf-8") as f:
+            f.write(no_tmc)
+        self.assertEqual(self.model(), "t1_pro")
+
     def test_printer_upstream_cfg_wins(self):
         self.stock(S1_CFG)
         self.product_type("S1")
@@ -128,6 +148,21 @@ class Model(unittest.TestCase):
         self.assertIn("FLSun T1 Pro", text)
         self.assertNotIn("HotBed1", text)
 
+    def test_create_v400(self):
+        self.stock(V400_CFG)
+        text = self.create()
+        self.assertIn("[include flsun_klipper/v400.cfg]", text)
+        self.assertIn("FLSun V400", text)
+        config, saved = self.cfg.split_saved(text)
+        # FLSun's V400 printer.cfg keeps the PIDs in the main sections and the
+        # delta calibration in its SAVE_CONFIG block.
+        self.assertIn("[extruder]\ncontrol = pid\npid_kp = 18.240", config)
+        self.assertIn("[heater_bed]\ncontrol = pid\npid_kp = 80.041", config)
+        self.assertIn("#*# position_endstop = 418.529942", saved)
+        self.assertIn("#*# delta_radius = 161.75", saved)
+        self.assertIn("pin: !PA11", config)
+        self.assertEqual(self.model(), "v400")
+
     def includes(self, version):
         with open(os.environ["FLSUN_KLIPPER_MCU_VERSION_FILE"], "w") as f:
             f.write(version + "\n")
@@ -146,6 +181,14 @@ class Model(unittest.TestCase):
         self.assertNotIn("adxl", stock)
         flashed = self.includes("v0.14.0")
         self.assertIn("[include flsun_klipper/s1_adxl.cfg]", flashed)
+
+    def test_includes_v400(self):
+        self.stock(V400_CFG)
+        self.create()
+        # The ADXL345 is on its own board: nothing added, even once flashed.
+        flashed = self.includes("v0.14.0")
+        self.assertNotIn("adxl", flashed)
+        self.assertIn("[include timelapse.cfg]", flashed)
 
     def test_includes_t1(self):
         self.stock(T1_CFG)

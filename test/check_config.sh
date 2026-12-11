@@ -16,6 +16,10 @@
 # printer.cfg), with FLSun's product.ini naming the model as on the printer, and
 # test/s1/commands.gcode, whose _EXPECT lines (test/s1/expect.cfg) check the bed
 # zones, the part fan and whether s1_adxl.cfg is included.
+#
+# MODEL=v400 checks the V400: test/v400/printer.cfg (FLSun's printer.cfg of Speeder
+# Pad image V1.4) and test/v400/commands.gcode, whose _EXPECT lines
+# (test/v400/expect.cfg) check ACCEL_TO_DECEL, M205 and that no ADXL345 is set up.
 set -eu
 TEST="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(dirname "$TEST")"
@@ -28,7 +32,8 @@ case "$MODEL" in
     t1_pro) FIXTURE="$TEST" ;;
     s1)     FIXTURE="$TEST/s1"; printf '[Product]\nProductType=S1\n' > "$FLSUN_KLIPPER_PRODUCT_INI" ;;
     s1_pro) FIXTURE="$TEST/s1"; printf '[Product]\nProductType=S1Pro\n' > "$FLSUN_KLIPPER_PRODUCT_INI" ;;
-    *) echo "MODEL must be t1_pro, s1 or s1_pro"; exit 2 ;;
+    v400)   FIXTURE="$TEST/v400" ;;   # no product.ini: printer.cfg tells the model
+    *) echo "MODEL must be t1_pro, s1, s1_pro or v400"; exit 2 ;;
 esac
 # The mainboard version extras/t1_mcu_version.py would have recorded.
 export FLSUN_KLIPPER_MCU_VERSION_FILE="$WORK/flsun_klipper_mcu_version"
@@ -46,8 +51,12 @@ grep -q "^\[include flsun_klipper/$MODEL.cfg\]" "$WORK/printer_upstream.cfg" \
 cp "$FIXTURE/commands.gcode" "$WORK/commands.gcode"
 if [ "$MODEL" != t1_pro ]; then
     # The test macros, after the includes (so not in the SAVE_CONFIG block).
-    sed -i "s|^\[include flsun_klipper_includes.cfg\]|&\n[include $TEST/s1/expect.cfg]|" \
+    sed -i "s|^\[include flsun_klipper_includes.cfg\]|&\n[include $FIXTURE/expect.cfg]|" \
         "$WORK/printer_upstream.cfg"
+fi
+if [ "$MODEL" = v400 ]; then
+    echo "_EXPECT_CFG" >> "$WORK/commands.gcode"
+elif [ "$MODEL" != t1_pro ]; then
     fan=0.9; [ "$MODEL" = s1_pro ] && fan=0.55
     adxl=0; grep -q s1_adxl.cfg "$WORK/flsun_klipper_includes.cfg" && adxl=1
     echo "_EXPECT_CFG FAN=$fan ADXL=$adxl" >> "$WORK/commands.gcode"
