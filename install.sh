@@ -35,6 +35,19 @@ KLIPPY_ENV="${HOME}/klippy-env-upstream"
 CONFIG_DIR="${HOME}/printer_data/config"
 ASKED_REF="${KLIPPER_REF:-}"
 
+# Prebuilt wheels for the compiled Python packages (numpy, greenlet, cffi,
+# markupsafe), so a printer need not compile them. Published as release assets
+# named for the Python tag; only the V400's cp38 build exists so far. install.sh
+# fetches the one that matches klippy-env's Python, checks its hash, and uses it
+# as a pip --find-links. Anything not in it compiles as before, and FROM_SOURCE=1
+# skips the fetch. Built by tools/build-prebuilt.sh.
+PREBUILT_URL="https://github.com/DIEHARDave/deltakit-klipper/releases/download/prebuilt-1"
+# The V400's stock Python 3.8 reports the aarch64 wheel arch (not armv7l).
+PREBUILT_WHEELS_CP38="klipper-wheels-cp38-aarch64-ubuntu2004.tar"
+PREBUILT_WHEELS_CP38_SHA256="97728bfbf67f256d1210e371db812f9ade832cf892e828e397f6df84815893a2"
+CA_BUNDLE="/etc/ssl/certs/ca-certificates.crt"
+WHEEL_CACHE="${HOME}/.cache/flsun_klipper"
+
 msg() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 
@@ -100,15 +113,46 @@ if [ ! -x "${KLIPPY_ENV}/bin/python" ]; then
         virtualenv -q -p "$PY" "$KLIPPY_ENV"
     fi
 fi
+# Prebuilt wheels that match klippy-env's Python, so greenlet, cffi, markupsafe
+# and numpy install without compiling. Missing, or FROM_SOURCE=1: the packages
+# below compile and cmd_numpy falls back to the in-repo wheel.
+WHEELS=()
+WHEELHOUSE=""
+PYTAG="cp$("${KLIPPY_ENV}/bin/python" -c 'import sys; print("%d%d" % sys.version_info[:2])')"
+ARCHTAG="$("${KLIPPY_ENV}/bin/python" -c 'import sysconfig; print(sysconfig.get_platform().split("-")[-1])')"
+asset=""
+if [ "$PYTAG" = cp38 ] && [ "$ARCHTAG" = aarch64 ]; then
+    asset="$PREBUILT_WHEELS_CP38"; asset_sha="$PREBUILT_WHEELS_CP38_SHA256"
+fi
+if [ -z "${FROM_SOURCE:-}" ] && [ -n "$asset" ] && [ "$asset_sha" != "PLACEHOLDER_CP38_SHA256" ]; then
+    mkdir -p "$WHEEL_CACHE"
+    tar_path="${WHEEL_CACHE}/${asset}"
+    if ! echo "${asset_sha}  ${tar_path}" | sha256sum -c --status 2> /dev/null; then
+        if ! { curl -fsSL --cacert "$CA_BUNDLE" -o "$tar_path" "${PREBUILT_URL}/${asset}" \
+                && echo "${asset_sha}  ${tar_path}" | sha256sum -c --status; }; then
+            msg "Couldn't fetch ${asset}; Klipper's packages will be compiled"
+            rm -f "$tar_path"
+        fi
+    fi
+    if [ -s "$tar_path" ]; then
+        rm -rf "${WHEEL_CACHE}/wheelhouse"
+        tar -xf "$tar_path" -C "$WHEEL_CACHE"
+        WHEELHOUSE="${WHEEL_CACHE}/wheelhouse"
+        WHEELS=(--find-links "$WHEELHOUSE")
+        msg "Using prebuilt wheels for ${PYTAG} (no compiling)"
+    fi
+fi
+
 if ! cmp -s "$REQS" "$STAMP"; then
-    msg "Installing Klipper's Python packages (greenlet, cffi and msgspec are compiled; about 5 minutes)"
+    msg "Installing Klipper's Python packages (any not prebuilt compile; about 5 minutes)"
     "${KLIPPY_ENV}/bin/pip" install -q --upgrade pip
-    "${KLIPPY_ENV}/bin/pip" install -q -r "$REQS"
+    "${KLIPPY_ENV}/bin/pip" install -q "${WHEELS[@]}" -r "$REQS"
     cp "$REQS" "$STAMP"
 fi
-# numpy for SHAPER_CALIBRATE (ADXL345 on a flashed mainboard). Nothing on PyPI
-# or piwheels runs on Debian 10, so the repo carries one built on a T1 Pro.
-python3 "${REPO_DIR}/scripts/flsun_klipper_cfg.py" numpy
+# numpy for SHAPER_CALIBRATE (ADXL345 on a flashed mainboard). The repo carries
+# a cp313 wheel (T1 family); the V400's cp38 numpy comes from the fetched
+# wheelhouse. pip picks the wheel that matches klippy-env's Python.
+FLSUN_KLIPPER_WHEELHOUSE="$WHEELHOUSE" python3 "${REPO_DIR}/scripts/flsun_klipper_cfg.py" numpy
 msg "Building Klipper's C helper"
 ( cd "${KLIPPER_DIR}/klippy" && "${KLIPPY_ENV}/bin/python" -c "import chelper; chelper.get_ffi()" )
 

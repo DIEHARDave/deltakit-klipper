@@ -502,22 +502,32 @@ def flashed_mcu_version():
 
 
 def cmd_numpy():
-    """Installs the bundled numpy into upstream Klipper's Python, if it has
-    none. No numpy wheel on PyPI or piwheels runs on FLSun's Debian 10."""
+    """Installs numpy into upstream Klipper's Python for SHAPER_CALIBRATE, if
+    it has none. No numpy wheel on PyPI or piwheels runs on FLSun's 32-bit ARM,
+    so the wheel comes from the repo's wheels/ (a cp313 build for the T1 family)
+    or, on the V400, from install.sh's fetched wheelhouse (FLSUN_KLIPPER_WHEELHOUSE,
+    a cp38 build). pip picks the one whose tag matches this Python; the versions
+    differ by Python (2.2.6 on cp313, 1.24.4 on cp38)."""
     if not os.path.exists(KLIPPY_PYTHON):
         return
     if subprocess.call([KLIPPY_PYTHON, "-c", "import importlib.util, sys; "
                         "sys.exit(importlib.util.find_spec('numpy') is None)"]) == 0:
         return
-    wheels = sorted(glob.glob(os.path.join(REPO_DIR, "wheels", "numpy-*.whl")))
-    if not wheels:
-        print("No numpy wheel in %s/wheels" % REPO_DIR)
+    links = [os.path.join(REPO_DIR, "wheels")]
+    extra = os.environ.get("FLSUN_KLIPPER_WHEELHOUSE")
+    if extra and os.path.isdir(extra):
+        links.insert(0, extra)
+    if not any(glob.glob(os.path.join(d, "numpy-*.whl")) for d in links):
+        print("No numpy wheel in %s" % " or ".join(links))
         return
-    print("Installing %s for SHAPER_CALIBRATE" % os.path.basename(wheels[-1]))
-    if subprocess.call([KLIPPY_PYTHON, "-m", "pip", "install", "-q",
-                        "--no-deps", "--no-index", wheels[-1]]) != 0:
-        print("Couldn't install numpy; the wheel is for Python 3.13 on 32-bit "
-              "ARM (FLSUN_moonraker's Python). See wheels/build_numpy.sh.")
+    print("Installing numpy for SHAPER_CALIBRATE")
+    args = [KLIPPY_PYTHON, "-m", "pip", "install", "-q", "--no-deps", "--no-index"]
+    for d in links:
+        args += ["--find-links", d]
+    args.append("numpy")
+    if subprocess.call(args) != 0:
+        print("Couldn't install numpy: no wheel here matches this Python and "
+              "architecture. See wheels/build_numpy.sh and tools/build-prebuilt.sh.")
 
 
 def cmd_includes():

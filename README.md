@@ -59,6 +59,8 @@ FLSun changed about 900 lines of Klipper and added a closed-source library. Thes
 - [DeltaKit Moonraker](https://github.com/DIEHARDave/deltakit-moonraker). Upstream Klipper's Python packages need Python 3.10 or newer and a working compiler, and FLSun's image has neither; DeltaKit Moonraker installs both.
 - About 300 MB free.
 
+Klipper's compiled Python packages (numpy, greenlet, cffi, markupsafe) come prebuilt where one matches the printer's Python: a cp38 build for the V400 from this repo's [release](https://github.com/DIEHARDave/deltakit-klipper/releases/tag/prebuilt-1), and an in-repo cp313 numpy for the T1 family. `install.sh` checks the hash and uses it as a pip `--find-links`; anything without a matching wheel compiles as before, and `FROM_SOURCE=1` skips the fetch. See [Updating the prebuilt wheels](#updating-the-prebuilt-wheels).
+
 ## Install
 
 With [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater): set `flsun_klipper: yes` in `flsun_plugins.cfg`, or run `ENABLE_PLUGIN NAME=flsun_klipper`.
@@ -263,6 +265,10 @@ MODEL=s1 test/check_config.sh ~/klipper ~/klippy-env/bin/python       # or MODEL
 ```
 
 For the S1s it uses FLSun's stock S1 `printer.cfg` (`test/s1/`), and `test/s1/commands.gcode` also checks the two bed zones after each `M140`/`M190`, the part fan of the model and the ADXL345 include. A third argument, a firmware build's `klipper.dict` (for example `mcu/firmware/klipper.dict`), checks against a flashed mainboard instead. For the V400 it uses FLSun's V1.4 `printer.cfg` (`test/v400/`). `python3 test/test_model.py` tests how the printer model is picked, and `test/test_legacy_layout.sh` tests the V400's `~/printer_data` links.
+
+## Updating the prebuilt wheels
+
+When Klipper's `klippy-requirements.txt` changes its versions, or for a new Python, install Klipper on a printer, then run `~/FLSUN_klipper/tools/build-prebuilt.sh`. It writes `~/prebuilt/klipper-wheels-<pytag>-<arch>-<os>.tar` and prints its hash. Build on a **V400** for the `cp38`/`aarch64`/`ubuntu2004` asset; the T1 family's Debian 10 build can't share it (different interpreter ABI and glibc). Publish the tar to the release `PREBUILT_URL` points at, then set `PREBUILT_WHEELS_<pytag>_SHA256` in `install.sh`. Until then, installs still work: pip uses whatever wheels match and compiles the rest. The in-repo cp313 numpy is built separately; see `wheels/build_numpy.sh`.
 
 ## Uninstall
 
