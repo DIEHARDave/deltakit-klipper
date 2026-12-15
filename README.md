@@ -13,11 +13,11 @@
 
 > **Parts:** the printers, boards, readers and other gear that go with this project are listed at [projects.die-hard.net/gear](https://projects.die-hard.net/gear) (Amazon affiliate links).
 
-Runs current upstream [Klipper](https://github.com/Klipper3d/klipper) on the **FLSun T1 Pro**, in place of FLSun's 2022 fork, and updates it from Mainsail's or Fluidd's update manager like any other Klipper. Klipper v0.13 and v0.14 are both supported.
+Runs current upstream [Klipper](https://github.com/Klipper3d/klipper) on the **FLSun T1 Pro and the regular (non-Pro) T1**, in place of FLSun's 2022 fork, and updates it from Mainsail's or Fluidd's update manager like any other Klipper. Klipper v0.13 and v0.14 are both supported.
 
 > **FLSun S1 and S1 Pro: EXPERIMENTAL.** The S1 config is made from FLSun's stock S1 files and passes the offline checks, but nobody has run it on an S1 yet. See [FLSun S1 and S1 Pro](#flsun-s1-and-s1-pro-experimental) before installing, and if you run into problems, please report them in an [issue](https://github.com/DIEHARDave/deltakit-klipper/issues). Reports that it works help too.
 
-> **FLSun V400: EXPERIMENTAL, not run on a V400 yet.** The V400 config is made from FLSun's Speeder Pad image V1.4 and passes the offline checks. The Speeder Pad keeps FLSun's older folder layout, which the install leaves where it is. See [FLSun V400](#flsun-v400-experimental) first.
+> **FLSun V400 (Speeder Pad): supported, tested on a real V400.** Upstream Klipper v0.14 runs on a V400 on FLSun's stock mainboard firmware. The Speeder Pad keeps FLSun's older folder layout, which the install leaves where it is. See [FLSun V400](#flsun-v400-speeder-pad) first.
 
 The mainboard isn't flashed: upstream Klipper talks to FLSun's mainboard firmware as it is. FLSun's Klipper, its `printer.cfg` and its service stay on the printer untouched, and one command switches between the two.
 
@@ -55,7 +55,7 @@ FLSun changed about 900 lines of Klipper and added a closed-source library. Thes
 
 ## Requirements
 
-- A T1 Pro with FLSun's firmware 1.0.0.6 (FLSun's Klipper reports `1.0.1.5`; the mainboard reports `v0.10.0-439-gdfa5afdf`). For the S1 and S1 Pro, see [below](#flsun-s1-and-s1-pro-experimental); for the V400, [further below](#flsun-v400-experimental).
+- A T1 Pro with FLSun's firmware 1.0.0.6 (FLSun's Klipper reports `1.0.1.5`; the mainboard reports `v0.10.0-439-gdfa5afdf`). For the S1 and S1 Pro, see [below](#flsun-s1-and-s1-pro-experimental); for the V400, [further below](#flsun-v400-speeder-pad).
 - [DeltaKit Moonraker](https://github.com/DIEHARDave/deltakit-moonraker). Upstream Klipper's Python packages need Python 3.10 or newer and a working compiler, and FLSun's image has neither; DeltaKit Moonraker installs both.
 - About 300 MB free.
 
@@ -191,9 +191,9 @@ On top of the [T1 list](#whats-different) (no ADXL345 on FLSun's mainboard firmw
 
 **The mainboard:** `mcu_update.py` takes the T1 Pro's card route on the S1 and the regular T1's no-bootloader route on the S1 Pro. Both are untried on the S1s; see [mcu/README.md](mcu/README.md#the-s1-and-s1-pro-not-tried-yet).
 
-## FLSun V400 (EXPERIMENTAL)
+## FLSun V400 (Speeder Pad)
 
-**Nobody has run this on a V400 yet.** The config comes from the `printer.cfg` in FLSun's Speeder Pad image V1.4 (`#Vol:1.4 2023-06-21`). It loads, and its macros run, in upstream Klipper's offline batch mode against FLSun's mainboard firmware. That catches config errors, not wrong pins or wrong temperatures. If you try it, stay at the printer for the first homing and heat-up, and keep your hand near the power switch.
+**Tested on a real V400.** The config comes from the `printer.cfg` in FLSun's Speeder Pad image V1.4 (`#Vol:1.4 2023-06-21`). Upstream Klipper v0.14 loads it and runs against FLSun's stock mainboard firmware on a real V400. As with any printer new to this config, stay at the machine for the first homing and heat-up, and keep your hand near the power switch.
 
 **Please report what you find**, problems or success, in an [issue](https://github.com/DIEHARDave/deltakit-klipper/issues). Include:
 
@@ -203,7 +203,7 @@ On top of the [T1 list](#whats-different) (no ADXL345 on FLSun's mainboard firmw
 
 **Only the stock V400 is covered:** FLSun's Speeder Pad and FLSun's MKS Robin Nano V2 mainboard (STM32F103) with FLSun's firmware. V400s fitted with another board (the GD32F303 "Nano V2.1" clone, MKS Nano V3, BTT SKR 3) have other pins. If you already moved your V400 to mainline Klipper with KIAUH, you don't need this plugin.
 
-**Why it should work:** the V400's mainboard runs the same firmware as the T1 Pro and the S1, byte for byte (`v0.10.0-439-gdfa5afdf`), and Klipper takes the pins from the config. Install the plugins in this order: [DeltaKit Moonraker](https://github.com/DIEHARDave/deltakit-moonraker#flsun-v400-experimental) first, then this one. [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater#the-v400-experimental) does that by itself.
+**Why it works:** the V400's mainboard runs the same firmware as the T1 Pro and the S1, byte for byte (`v0.10.0-439-gdfa5afdf`), and Klipper takes the pins from the config. Install the plugins in this order: [DeltaKit Moonraker](https://github.com/DIEHARDave/deltakit-moonraker#flsun-v400-speeder-pad) first, then this one. [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater#the-v400-speeder-pad) does that by itself.
 
 ### The Speeder Pad's folders
 
