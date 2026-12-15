@@ -28,10 +28,18 @@ die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 
 # The Python tag (cp38, cp313), the wheel arch tag and the OS tag that name the
 # asset. The arch is the interpreter's own (sysconfig.get_platform()), not the
-# kernel's: the V400's stock Python 3.8 reports aarch64, while a Python built in
-# the 32-bit userland reports armv7l, so read it rather than assume.
+# kernel's. The V400's stock Python 3.8 reports aarch64, but its userland is
+# 32-bit (dpkg armhf) and that same env can only install armv7l wheels, so on
+# armhf force the arch to armv7l and tell pip to tag the wheels armv7l too
+# (_PYTHON_HOST_PLATFORM overrides sysconfig.get_platform() during the build).
+# A Python built in the 32-bit userland already reports armv7l, so this is a
+# no-op there.
 PYTAG="cp$("${ENV_DIR}/bin/python" -c 'import sys; print("%d%d" % sys.version_info[:2])')"
 ARCHTAG="$("${ENV_DIR}/bin/python" -c 'import sysconfig; print(sysconfig.get_platform().split("-")[-1])')"
+if [ "$(dpkg --print-architecture 2> /dev/null)" = armhf ]; then
+    ARCHTAG=armv7l
+    export _PYTHON_HOST_PLATFORM=linux-armv7l
+fi
 OS_TAG="buster"
 if [ -r /etc/os-release ]; then
     . /etc/os-release

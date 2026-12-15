@@ -268,7 +268,7 @@ For the S1s it uses FLSun's stock S1 `printer.cfg` (`test/s1/`), and `test/s1/co
 
 ## Updating the prebuilt wheels
 
-When Klipper's `klippy-requirements.txt` changes its versions, or for a new Python, install Klipper on a printer, then run `~/FLSUN_klipper/tools/build-prebuilt.sh`. It writes `~/prebuilt/klipper-wheels-<pytag>-<arch>-<os>.tar` and prints its hash. Build on a **V400** for the `cp38`/`aarch64`/`ubuntu2004` asset; the T1 family's Debian 10 build can't share it (different interpreter ABI and glibc). Publish the tar to the release `PREBUILT_URL` points at, then set `PREBUILT_WHEELS_<pytag>_SHA256` in `install.sh`. Until then, installs still work: pip uses whatever wheels match and compiles the rest. The in-repo cp313 numpy is built separately; see `wheels/build_numpy.sh`.
+When Klipper's `klippy-requirements.txt` changes its versions, or for a new Python, install Klipper on a printer, then run `~/FLSUN_klipper/tools/build-prebuilt.sh`. It writes `~/prebuilt/klipper-wheels-<pytag>-<arch>-<os>.tar` and prints its hash. Build on a **V400** for the `cp38`/`armv7l`/`ubuntu2004` asset; the T1 family's Debian 10 build can't share it (different interpreter ABI and glibc). The V400's stock Python 3.8 mis-reports `aarch64` to `sysconfig`, but its userland is 32-bit and that env can only install `armv7l` wheels, so `build-prebuilt.sh` tags them `armv7l` (it exports `_PYTHON_HOST_PLATFORM=linux-armv7l` when `dpkg` reports `armhf`). Publish the tar to the release `PREBUILT_URL` points at, then set `PREBUILT_WHEELS_<pytag>_SHA256` in `install.sh`. Until then, installs still work: pip uses whatever wheels match and compiles the rest. The in-repo cp313 numpy is built separately; see `wheels/build_numpy.sh`.
 
 ## Uninstall
 

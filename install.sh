@@ -42,9 +42,11 @@ ASKED_REF="${KLIPPER_REF:-}"
 # as a pip --find-links. Anything not in it compiles as before, and FROM_SOURCE=1
 # skips the fetch. Built by tools/build-prebuilt.sh.
 PREBUILT_URL="https://github.com/DIEHARDave/deltakit-klipper/releases/download/prebuilt-1"
-# The V400's stock Python 3.8 reports the aarch64 wheel arch (not armv7l).
-PREBUILT_WHEELS_CP38="klipper-wheels-cp38-aarch64-ubuntu2004.tar"
-PREBUILT_WHEELS_CP38_SHA256="97728bfbf67f256d1210e371db812f9ade832cf892e828e397f6df84815893a2"
+# The V400's stock Python 3.8 mis-reports aarch64 to sysconfig, but its userland
+# and the wheels its pip will install are 32-bit armv7l, so the prebuilt is
+# tagged armv7l (see the arch note below and tools/build-prebuilt.sh).
+PREBUILT_WHEELS_CP38="klipper-wheels-cp38-armv7l-ubuntu2004.tar"
+PREBUILT_WHEELS_CP38_SHA256="abed2e32277f99273b1442ad1e6dc99c44ee314e8b5ece85a76ee6188e92c59c"
 CA_BUNDLE="/etc/ssl/certs/ca-certificates.crt"
 WHEEL_CACHE="${HOME}/.cache/flsun_klipper"
 
@@ -119,9 +121,14 @@ fi
 WHEELS=()
 WHEELHOUSE=""
 PYTAG="cp$("${KLIPPY_ENV}/bin/python" -c 'import sys; print("%d%d" % sys.version_info[:2])')"
+# The wheel arch this env can actually install. The V400's stock Python 3.8
+# reports aarch64 to sysconfig, but its userland is 32-bit (dpkg armhf) and the
+# only wheels its pip will install are tagged armv7l, so trust dpkg over
+# sysconfig and match the prebuilt's armv7l tag.
 ARCHTAG="$("${KLIPPY_ENV}/bin/python" -c 'import sysconfig; print(sysconfig.get_platform().split("-")[-1])')"
+[ "$(dpkg --print-architecture 2> /dev/null)" = armhf ] && ARCHTAG=armv7l
 asset=""
-if [ "$PYTAG" = cp38 ] && [ "$ARCHTAG" = aarch64 ]; then
+if [ "$PYTAG" = cp38 ] && [ "$ARCHTAG" = armv7l ]; then
     asset="$PREBUILT_WHEELS_CP38"; asset_sha="$PREBUILT_WHEELS_CP38_SHA256"
 fi
 if [ -z "${FROM_SOURCE:-}" ] && [ -n "$asset" ] && [ "$asset_sha" != "PLACEHOLDER_CP38_SHA256" ]; then
