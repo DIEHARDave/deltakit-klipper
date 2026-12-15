@@ -84,9 +84,23 @@ rm -f /tmp/flsun_klipper_cc /tmp/flsun_klipper_cc.c
 msg "Using $PY"
 
 # --- Upstream Klipper ----------------------------------------------------------------
+# Clone upstream Klipper, retrying on the flaky links some V400s have, where a
+# plain clone can die with "early EOF / index-pack failed". A clone isn't
+# resumable, so each try starts over; the slow-link tolerance and a few tries
+# get it through. Never leave a half-clone behind.
+clone_klipper() {
+    local i
+    for i in 1 2 3; do
+        rm -rf "$KLIPPER_DIR"
+        git -c http.postBuffer=524288000 -c http.lowSpeedLimit=1000 \
+            -c http.lowSpeedTime=60 clone -q "$KLIPPER_REPO" "$KLIPPER_DIR" && return 0
+        msg "Clone attempt ${i} of 3 failed; retrying"
+    done
+    return 1
+}
 if [ ! -d "${KLIPPER_DIR}/.git" ]; then
     msg "Cloning upstream Klipper into ${KLIPPER_DIR}"
-    git clone -q "$KLIPPER_REPO" "$KLIPPER_DIR"
+    clone_klipper || die "couldn't clone upstream Klipper (network?); re-run to retry"
     REF="${ASKED_REF:-$TESTED_KLIPPER_REF}"
 elif [ -n "$ASKED_REF" ]; then
     git -C "$KLIPPER_DIR" fetch -q --tags origin
@@ -95,11 +109,29 @@ else
     REF=""
     msg "Keeping upstream Klipper at $(git -C "$KLIPPER_DIR" describe --tags --always)"
 fi
+# A detached or shallow clone (e.g. a hand-made `git clone --depth 1` to dodge a
+# flaky link) shows up as an error in Software Updates: the update manager needs
+# a branch that tracks origin/master, with enough history not to look diverged.
+# Repair that even when keeping the existing checkout.
+if [ -z "$REF" ] \
+   && { [ "$(git -C "$KLIPPER_DIR" rev-parse --abbrev-ref HEAD)" != master ] \
+        || [ -f "${KLIPPER_DIR}/.git/shallow" ] \
+        || ! git -C "$KLIPPER_DIR" rev-parse --abbrev-ref master@{u} > /dev/null 2>&1; }; then
+    REF="$(git -C "$KLIPPER_DIR" rev-parse HEAD)"
+    msg "Repairing the Klipper checkout for the update manager"
+fi
 if [ -n "$REF" ]; then
     msg "Checking out Klipper ${REF}"
+    if [ -f "${KLIPPER_DIR}/.git/shallow" ]; then
+        # Deepen so the pinned commit is an ancestor of origin/master; a shallow
+        # boundary makes the update manager call the repo diverged.
+        git -C "$KLIPPER_DIR" remote set-branches origin master 2> /dev/null || true
+        git -C "$KLIPPER_DIR" fetch -q --unshallow origin master 2> /dev/null \
+            || git -C "$KLIPPER_DIR" fetch -q --depth 1000 origin master 2> /dev/null || true
+    fi
     # A branch that tracks origin/master, so the update manager accepts the repo.
     git -C "$KLIPPER_DIR" checkout -q -B master "$REF"
-    git -C "$KLIPPER_DIR" branch -q -u origin/master
+    git -C "$KLIPPER_DIR" branch -q -u origin/master 2> /dev/null || true
 fi
 
 REQS="${KLIPPER_DIR}/scripts/klippy-requirements.txt"
