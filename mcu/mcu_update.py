@@ -44,7 +44,19 @@ UPSTREAM_CFG = DATA + "/config/printer_upstream.cfg"
 BACKUP_ROOT = DATA + "/config/mcu_backup"
 WORK = DATA + "/mcu_update_work"
 DROPIN = "/etc/systemd/system/klipper.service.d/flsun_klipper_upstream.conf"
-DEVICE = "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0"
+# The MCU is a CH341 USB-serial, and its /dev/serial/by-id name is NOT unique:
+# a PN532 NFC reader (for lanetag_klipper) is a second CH341, so the by-id
+# symlink can point at the reader instead of the mainboard. Prefer the
+# mainboard's stable by-path per model; the by-id is only a fallback for a
+# board on an unexpected USB port. Keep these by-paths in step with the
+# [mcu] serial in config/<model>.cfg.
+DEVICE_BYID = "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0"
+MCU_BYPATH = {
+    "t1_pro": "/dev/serial/by-path/platform-xhci-hcd.0.auto-usb-0:1:1.0-port0",
+    "s1": "/dev/serial/by-path/platform-xhci-hcd.0.auto-usb-0:1:1.0-port0",
+    "s1_pro": "/dev/serial/by-path/platform-xhci-hcd.0.auto-usb-0:1:1.0-port0",
+    "v400": "/dev/serial/by-path/platform-5200000.ehci1-controller-usb-0:1.4:1.0-port0",
+}
 MOONRAKER = "http://127.0.0.1:7125"
 
 STOCK_VERSION = "v0.10.0-439-gdfa5afdf"
@@ -252,6 +264,15 @@ def model_of(state):
     return state.get("model") or printer_model()[0]
 
 
+def mcu_device():
+    """The MCU's serial port: the model's stable mainboard by-path when that
+    node is present, else the (non-unique) by-id as a fallback."""
+    bypath = MCU_BYPATH.get(printer_model()[0])
+    if bypath and os.path.exists(bypath):
+        return bypath
+    return DEVICE_BYID
+
+
 def board_label(state, no_bootloader):
     model = model_of(state)
     if model == "s1":
@@ -423,7 +444,7 @@ def flash_image(image):
     for old in glob.glob(os.path.join(WORK, "Robin_nano*.bin")):
         os.remove(old)
     rc, out = run_capture([KLIPPY_PY, os.path.join(TOOLS, "t1_spi_flash.py"),
-                           DEVICE, "flsun-t1-pro", work_bin], cwd=KLIPPER_DIR)
+                           mcu_device(), "flsun-t1-pro", work_bin], cwd=KLIPPER_DIR)
     chown_tree(WORK)
     return rc == 0 and "Firmware Upload Complete" in out
 
@@ -465,7 +486,7 @@ def step_check(state):
         problems += 1
     target = firmware_version()
     ok("firmware image %s, checksums match" % target)
-    for path in (KLIPPY_PY, KLIPPER_DIR + "/klippy", DROPIN, DEVICE,
+    for path in (KLIPPY_PY, KLIPPER_DIR + "/klippy", DROPIN, mcu_device(),
                  T1_FLASH_TOOL):
         if os.path.exists(path):
             ok("found %s" % path)
