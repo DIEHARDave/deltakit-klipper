@@ -63,7 +63,7 @@ Klipper's compiled Python packages (numpy, greenlet, cffi, markupsafe) come preb
 
 ## Install
 
-With [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater): set `flsun_klipper: yes` in `flsun_plugins.cfg`, or run `ENABLE_PLUGIN NAME=flsun_klipper`.
+With [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater): set `flsun_klipper: yes` in `deltakit_plugins.cfg`, or run `ENABLE_PLUGIN NAME=flsun_klipper`.
 
 By hand, with the printer idle, SSH in as `pi` and run:
 

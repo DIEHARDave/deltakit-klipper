@@ -491,7 +491,7 @@ def step_check(state):
         if os.path.exists(path):
             ok("found %s" % path)
         else:
-            bad("missing %s (is FLSUN_klipper installed and upstream Klipper "
+            bad("missing %s (is DeltaKit Klipper installed and upstream Klipper "
                 "switched on?)" % path)
             problems += 1
     state_now, msg = klipper_state()
