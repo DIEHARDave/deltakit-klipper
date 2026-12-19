@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Guided mainboard (MCU) firmware update for the FLSun T1, T1 Pro, S1 and S1 Pro.
 
-    sudo python3 ~/FLSUN_klipper/mcu/mcu_update.py             next step
-    sudo python3 ~/FLSUN_klipper/mcu/mcu_update.py status      where it's at
-    sudo python3 ~/FLSUN_klipper/mcu/mcu_update.py rollback    back to the backup
+    sudo python3 ~/deltakit-klipper/mcu/mcu_update.py             next step
+    sudo python3 ~/deltakit-klipper/mcu/mcu_update.py status      where it's at
+    sudo python3 ~/deltakit-klipper/mcu/mcu_update.py rollback    back to the backup
 
 One step at a time, each after you confirm: checks, backup of the whole
 mainboard flash, rollback image onto the mainboard's microSD card, the new
@@ -778,13 +778,13 @@ def step_card(state):
     txt = os.path.join(WORK, "ROLLBACK.TXT")
     with open(txt, "w") as f:
         f.write(
-            "FLSun %s mainboard backup, made by FLSUN_klipper's mcu_update.py\n"
+            "FLSun %s mainboard backup, made by deltakit-klipper's mcu_update.py\n"
             "on %s, before flashing %s.\r\n\r\n"
             "ROLLBACK.BIN: the firmware the mainboard had (%s), converted for\r\n"
             "the MKS Robin Nano bootloader. To put it back by hand: on a computer,\r\n"
             "rename it to Robin_nano35.bin, put the card back in the MAINBOARD's\r\n"
             "slot and switch the printer on. The bootloader flashes it and renames\r\n"
-            "it ROBIN_NANO35.CUR. Or run: sudo python3 ~/FLSUN_klipper/mcu/"
+            "it ROBIN_NANO35.CUR. Or run: sudo python3 ~/deltakit-klipper/mcu/"
             "mcu_update.py rollback\r\n\r\n"
             "MCUFULL.BIN: the whole 512 KB flash (bootloader at 0x08000000,\r\n"
             "firmware at 0x08007000). Only for an ST-Link restore after removing\r\n"
@@ -872,7 +872,7 @@ def step_power_cycle(state):
 def step_verify(state):
     heading(6, "Check the new firmware")
     target = firmware_version()
-    # First start on new firmware: t1_mcu_version rewrote the includes for the
+    # First start on new firmware: deltakit_mcu_version rewrote the includes for the
     # ADXL345 and asks for a RESTART.
     warnings = query("configfile=warnings").get("configfile", {}).get(
         "warnings", [])
@@ -979,7 +979,7 @@ def step_resonances(state):
     heading(8, "MEASURING_RESONANCES")
     if not adxl_file(state):
         say("Skipped: the ADXL345 is on its own board (V400), not set up by "
-            "FLSUN_klipper.")
+            "deltakit-klipper.")
         return True
     say("Homes, shakes the printer at 20 mm above the bed center with the "
         "ADXL345 measuring,\nworks out the input shaper (about 1 minute on "

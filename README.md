@@ -7,9 +7,9 @@
 
 # DeltaKit Klipper (deltakit-klipper)
 
-*Formerly FLSUN_klipper. Part of DeltaKit, the plugin family for the FLSun T1 and T1 Pro. Folder, plugin and macro names on the printer are unchanged.*
+*Formerly FLSUN_klipper. Part of DeltaKit, the plugin family for the FLSun T1 and T1 Pro. The folder on the printer is now `~/deltakit-klipper` and the plugin is `deltakit-klipper`. The config-link folder (`~/printer_data/config/flsun_klipper`), the `flsun_klipper_*` state files and the G-code macro names are unchanged, so existing `printer_upstream.cfg` includes keep working.*
 
-> **Easiest install: use [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater).** Install DeltaKit Updater once, then turn on `flsun_klipper` in its **PLUGINS** window (a button in Mainsail's and Fluidd's Macros panel). It installs this plugin, keeps it updated and can remove it again. It needs `flsun_moonraker`: turn both on at the same time and DeltaKit Updater installs Moonraker first. The manual steps under [Install](#install) still work.
+> **Easiest install: use [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater).** Install DeltaKit Updater once, then turn on `deltakit-klipper` in its **PLUGINS** window (a button in Mainsail's and Fluidd's Macros panel). It installs this plugin, keeps it updated and can remove it again. It needs `deltakit-moonraker`: turn both on at the same time and DeltaKit Updater installs Moonraker first. The manual steps under [Install](#install) still work.
 
 > **Parts:** the printers, boards, readers and other gear that go with this project are listed at [projects.die-hard.net/gear](https://projects.die-hard.net/gear) (Amazon affiliate links).
 
@@ -37,7 +37,7 @@ FLSun changed about 900 lines of Klipper and added a closed-source library. Thes
 |---|---|
 | Switched the hotend heater's relay (PD6) on whenever the nozzle got a target | `M104`, `M109`, `SET_HEATER_TEMPERATURE` and `PID_CALIBRATE` do the same. The relay now also switches off if Klipper stops with an error. |
 | Paused for a filament runout only if it lasted 1 second | Same 1-second check (`_FLSUN_RUNOUT`) |
-| `F106 S0/S1` chamber light | Same command, from `extras/t1_box_light.py` |
+| `F106 S0/S1` chamber light | Same command, from `extras/deltakit_box_light.py` |
 | Loaded the `default` bed mesh at startup | Same |
 | Power loss recovery: saved the print at each layer change and offered to continue | Same, with a prompt in Mainsail and Fluidd ([below](#power-loss-recovery)) |
 | `M205 X` set the square corner velocity | Same, as a macro |
@@ -63,14 +63,14 @@ Klipper's compiled Python packages (numpy, greenlet, cffi, markupsafe) come preb
 
 ## Install
 
-With [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater): set `flsun_klipper: yes` in `deltakit_plugins.cfg`, or run `ENABLE_PLUGIN NAME=flsun_klipper`.
+With [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater): set `deltakit-klipper: yes` in `deltakit_plugins.cfg`, or run `ENABLE_PLUGIN NAME=deltakit-klipper`.
 
 By hand, with the printer idle, SSH in as `pi` and run:
 
 ```sh
 cd ~
-git clone https://github.com/DIEHARDave/deltakit-klipper.git FLSUN_klipper
-~/FLSUN_klipper/install.sh
+git clone https://github.com/DIEHARDave/deltakit-klipper.git deltakit-klipper
+~/deltakit-klipper/install.sh
 ```
 
 The install takes about 10 minutes, most of it compiling Klipper's Python packages. Klipper is down only for the last few seconds. It can be run again at any time. Klipper stays at whatever version the update manager last installed; `KLIPPER_REF=<commit, tag or branch>` before the command switches it.
@@ -80,14 +80,14 @@ The install takes about 10 minutes, most of it compiling Klipper's Python packag
 - **Check homing and the probe first:** `G28`, then `PROBE_ACCURACY` in the middle of the bed. The probe is a pressure sensor that only triggers while moving, so `QUERY_PROBE` always shows `open`. The very first probe after the printer has been idle can read low; run `PROBE_ACCURACY` until its results are steady before calibrating.
 - **Calibration** (`BED_LEVEL_1`, `BED_LEVEL_2`, `PID_EXTRUDER`, `PID_BED`) works as before. `SAVE_CONFIG` writes to `printer_upstream.cfg`, so FLSun's `printer.cfg` keeps its own calibration.
 - **Your own changes** go in `printer_upstream.cfg`, below the `[include]` lines. Don't edit `flsun_klipper/*.cfg`; updates replace them.
-- **Updates:** Klipper and DeltaKit Klipper both show in the update manager. Upstream Klipper still supports FLSun's mainboard firmware, but a future version could drop it; Klipper would then stop with a protocol or "command format mismatch" error. If that happens, switch back to FLSun's Klipper, then go back to the previous version with `git -C ~/klipper-upstream checkout <commit>` and `KLIPPER_REF=<commit> ~/FLSUN_klipper/install.sh`.
+- **Updates:** Klipper and DeltaKit Klipper both show in the update manager. Upstream Klipper still supports FLSun's mainboard firmware, but a future version could drop it; Klipper would then stop with a protocol or "command format mismatch" error. If that happens, switch back to FLSun's Klipper, then go back to the previous version with `git -C ~/klipper-upstream checkout <commit>` and `KLIPPER_REF=<commit> ~/deltakit-klipper/install.sh`.
 
 ## Switching
 
 ```sh
-sudo ~/FLSUN_klipper/scripts/switch_klipper.sh stock      # FLSun's Klipper with printer.cfg
-sudo ~/FLSUN_klipper/scripts/switch_klipper.sh upstream   # upstream Klipper with printer_upstream.cfg
-~/FLSUN_klipper/scripts/switch_klipper.sh status
+sudo ~/deltakit-klipper/scripts/switch_klipper.sh stock      # FLSun's Klipper with printer.cfg
+sudo ~/deltakit-klipper/scripts/switch_klipper.sh upstream   # upstream Klipper with printer_upstream.cfg
+~/deltakit-klipper/scripts/switch_klipper.sh status
 ```
 
 Switching restarts Klipper and refuses to run during a print.
@@ -109,7 +109,7 @@ After the power comes back, Mainsail and Fluidd ask whether to continue the prin
 2. It asks Moonraker to shut the core board down cleanly.
 3. It stops at once, so the motors and heaters stop drawing on what's left in the power supply.
 
-The print still resumes from the start of the layer. A signal shorter than 0.05 s is ignored (`power_loss_debounce`). Outside a print, the signal does nothing. `power_loss_host: keep` leaves the core board running. If `PD3` already reads "power lost" when Klipper starts, the signal is ignored and Klipper says so in the console. `printer.t1_power_loss.power_loss_pin` then shows `ignored`.
+The print still resumes from the start of the layer. A signal shorter than 0.05 s is ignored (`power_loss_debounce`). Outside a print, the signal does nothing. `power_loss_host: keep` leaves the core board running. If `PD3` already reads "power lost" when Klipper starts, the signal is ignored and Klipper says so in the console. `printer.deltakit_power_loss.power_loss_pin` then shows `ignored`.
 
 ## Input shaping
 
@@ -117,9 +117,9 @@ The print still resumes from the start of the layer. A signal shorter than 0.05 
 
 **With FLSun's mainboard firmware**, FLSun's Klipper can still use the ADXL345:
 
-1. `sudo ~/FLSUN_klipper/scripts/switch_klipper.sh stock`
+1. `sudo ~/deltakit-klipper/scripts/switch_klipper.sh stock`
 2. Run FLSun's `MEASURING_RESONANCES` (or `SHAPER_CALIBRATE`). The results are saved to `printer.cfg`.
-3. `sudo ~/FLSUN_klipper/scripts/switch_klipper.sh upstream`. Before upstream Klipper starts, the new `[input_shaper]` values are copied from `printer.cfg`'s SAVE_CONFIG block into `printer_upstream.cfg`'s. The old file is kept as `printer_upstream.cfg.bak-<date>`.
+3. `sudo ~/deltakit-klipper/scripts/switch_klipper.sh upstream`. Before upstream Klipper starts, the new `[input_shaper]` values are copied from `printer.cfg`'s SAVE_CONFIG block into `printer_upstream.cfg`'s. The old file is kept as `printer_upstream.cfg.bak-<date>`.
 
 Values only get copied when `printer.cfg`'s shaper has changed since upstream Klipper last started. The first start after updating DeltaKit Klipper only records the values, so a calibration made on FLSun's Klipper before that update still needs copying by hand once. A calibration upstream Klipper made itself on a flashed mainboard is never overwritten by older `printer.cfg` values.
 
@@ -128,7 +128,7 @@ Values only get copied when `printer.cfg`'s shaper has changed since upstream Kl
 DeltaKit Klipper works with FLSun's mainboard firmware as it is. Flashing the mainboard with current Klipper firmware removes the two firmware warnings and makes the ADXL345 work (`MEASURING_RESONANCES`). **[mcu/README.md](mcu/README.md)** has the tested firmware image, a guided script that backs up the mainboard, puts a rollback image on its card and flashes one confirmed step at a time, and the ways back. It was all done on a real T1 Pro, and the regular T1 (which has no bootloader and gets its own flash path) has been flashed successfully by a T1 owner. The S1's mainboard has the T1 Pro's bootloader and firmware, the S1 Pro's the regular T1's layout, so the same two paths apply; neither has been run on an S1 yet ([mcu/README.md](mcu/README.md#the-s1-and-s1-pro-not-tried-yet)).
 
 ```sh
-sudo python3 ~/FLSUN_klipper/mcu/mcu_update.py
+sudo python3 ~/deltakit-klipper/mcu/mcu_update.py
 ```
 
 ## FLSun S1 and S1 Pro (EXPERIMENTAL)
@@ -148,8 +148,8 @@ Start with FLSun's mainboard firmware and leave [the mainboard](#the-mainboard-o
 **Which printer it sets up for:** `install.sh` reads FLSun's `~/qt/out_linux/product.ini` (`ProductType=S1` or `S1Pro`); without it, `printer.cfg` tells (a second bed heater, `HotBed1`, means an S1). `printer_upstream.cfg` then includes `flsun_klipper/s1.cfg` or `flsun_klipper/s1_pro.cfg`, and keeps that from then on. To see what it picked, or to set it yourself on the first install:
 
 ```sh
-python3 ~/FLSUN_klipper/scripts/flsun_klipper_cfg.py model
-FLSUN_KLIPPER_MODEL=s1_pro ~/FLSUN_klipper/install.sh      # t1_pro, s1 or s1_pro
+python3 ~/deltakit-klipper/scripts/flsun_klipper_cfg.py model
+FLSUN_KLIPPER_MODEL=s1_pro ~/deltakit-klipper/install.sh      # t1_pro, s1 or s1_pro
 ```
 
 To change it later, edit the `[include flsun_klipper/....cfg]` line in `printer_upstream.cfg`. The S1 Pro's config is the S1's with FLSun's S1 Pro part fan settings (`max_power` 0.55 and a soft start).
@@ -159,10 +159,10 @@ To change it later, edit the `[include flsun_klipper/....cfg]` line in `printer_
 The install leaves FLSun's own Klipper, `printer.cfg` and `klipper.service` untouched, so the way back is the same as on the T1 (neither has been tried on an S1 yet). With the printer idle, SSH in as `pi`:
 
 ```sh
-sudo ~/FLSUN_klipper/scripts/switch_klipper.sh stock
+sudo ~/deltakit-klipper/scripts/switch_klipper.sh stock
 ```
 
-This restarts Klipper as FLSun's, with `printer.cfg`. `sudo ~/FLSUN_klipper/scripts/switch_klipper.sh upstream` switches back to upstream Klipper. To remove this repo completely, see [Uninstall](#uninstall).
+This restarts Klipper as FLSun's, with `printer.cfg`. `sudo ~/deltakit-klipper/scripts/switch_klipper.sh upstream` switches back to upstream Klipper. To remove this repo completely, see [Uninstall](#uninstall).
 
 If you flashed the mainboard, flash FLSun's firmware back first ([mcu/README.md](mcu/README.md)): FLSun's Klipper only works with FLSun's mainboard firmware, and `switch_klipper.sh stock` refuses until it's back.
 
@@ -229,8 +229,8 @@ DeltaKit Klipper, DeltaKit Moonraker and DeltaKit Updater share it. Uninstalling
 `install.sh` picks the V400 when `printer.cfg` has TMC2209 drivers (`[tmc2209 stepper_a]`) and a `print_radius` of 145 mm or more. `printer_upstream.cfg` then includes `flsun_klipper/v400.cfg`, and keeps that from then on. To check what it picked, or to set the model on the first install:
 
 ```sh
-python3 ~/FLSUN_klipper/scripts/flsun_klipper_cfg.py model
-FLSUN_KLIPPER_MODEL=v400 ~/FLSUN_klipper/install.sh
+python3 ~/deltakit-klipper/scripts/flsun_klipper_cfg.py model
+FLSUN_KLIPPER_MODEL=v400 ~/deltakit-klipper/install.sh
 ```
 
 The heater PIDs and the delta calibration come from FLSun's `printer.cfg`, as on the T1.
@@ -248,7 +248,7 @@ The heater PIDs and the delta calibration come from FLSun's `printer.cfg`, as on
 FLSun's Klipper, its `printer.cfg` and `klipper.service` aren't changed, so the way back is the same as on the T1 (not tried on a V400 yet):
 
 ```sh
-sudo ~/FLSUN_klipper/scripts/switch_klipper.sh stock
+sudo ~/deltakit-klipper/scripts/switch_klipper.sh stock
 ```
 
 [Uninstall](#uninstall) removes this plugin, and with it `~/printer_data` once no other DeltaKit part uses it.
@@ -268,15 +268,15 @@ For the S1s it uses FLSun's stock S1 `printer.cfg` (`test/s1/`), and `test/s1/co
 
 ## Updating the prebuilt wheels
 
-When Klipper's `klippy-requirements.txt` changes its versions, or for a new Python, install Klipper on a printer, then run `~/FLSUN_klipper/tools/build-prebuilt.sh`. It writes `~/prebuilt/klipper-wheels-<pytag>-<arch>-<os>.tar` and prints its hash. Build on a **V400** for the `cp38`/`armv7l`/`ubuntu2004` asset; the T1 family's Debian 10 build can't share it (different interpreter ABI and glibc). The V400's stock Python 3.8 mis-reports `aarch64` to `sysconfig`, but its userland is 32-bit and that env can only install `armv7l` wheels, so `build-prebuilt.sh` tags them `armv7l` (it exports `_PYTHON_HOST_PLATFORM=linux-armv7l` when `dpkg` reports `armhf`). Publish the tar to the release `PREBUILT_URL` points at, then set `PREBUILT_WHEELS_<pytag>_SHA256` in `install.sh`. Until then, installs still work: pip uses whatever wheels match and compiles the rest. The in-repo cp313 numpy is built separately; see `wheels/build_numpy.sh`.
+When Klipper's `klippy-requirements.txt` changes its versions, or for a new Python, install Klipper on a printer, then run `~/deltakit-klipper/tools/build-prebuilt.sh`. It writes `~/prebuilt/klipper-wheels-<pytag>-<arch>-<os>.tar` and prints its hash. Build on a **V400** for the `cp38`/`armv7l`/`ubuntu2004` asset; the T1 family's Debian 10 build can't share it (different interpreter ABI and glibc). The V400's stock Python 3.8 mis-reports `aarch64` to `sysconfig`, but its userland is 32-bit and that env can only install `armv7l` wheels, so `build-prebuilt.sh` tags them `armv7l` (it exports `_PYTHON_HOST_PLATFORM=linux-armv7l` when `dpkg` reports `armhf`). Publish the tar to the release `PREBUILT_URL` points at, then set `PREBUILT_WHEELS_<pytag>_SHA256` in `install.sh`. Until then, installs still work: pip uses whatever wheels match and compiles the rest. The in-repo cp313 numpy is built separately; see `wheels/build_numpy.sh`.
 
 ## Uninstall
 
-With DeltaKit Updater: `DISABLE_PLUGIN NAME=flsun_klipper`. By hand:
+With DeltaKit Updater: `DISABLE_PLUGIN NAME=deltakit-klipper`. By hand:
 
 ```sh
-~/FLSUN_klipper/uninstall.sh
-rm -rf ~/FLSUN_klipper
+~/deltakit-klipper/uninstall.sh
+rm -rf ~/deltakit-klipper
 ```
 
 This switches back to FLSun's Klipper and removes `~/klipper-upstream` and `~/klippy-env-upstream`. `printer_upstream.cfg` is kept, with the calibration made under upstream Klipper, and a later install uses it again.

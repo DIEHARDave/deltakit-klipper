@@ -32,7 +32,7 @@ def is_stock(version):
             or version.startswith(STOCK_T1_VERSION + '-'))
 
 
-class T1McuVersion:
+class DeltakitMcuVersion:
     def __init__(self, config):
         self.printer = config.get_printer()
         self.path = os.path.expanduser(config.get('path', DEFAULT_PATH))
@@ -56,7 +56,7 @@ class T1McuVersion:
                 os.fsync(f.fileno())
             os.replace(tmp, self.path)
         except OSError as e:
-            logging.warning("t1_mcu_version: can't write %s: %s", self.path, e)
+            logging.warning("deltakit_mcu_version: can't write %s: %s", self.path, e)
             return
         # Only a change between FLSun's firmware and newer changes the includes.
         # No file yet counts as FLSun's: that's what the includes assumed.
@@ -66,7 +66,7 @@ class T1McuVersion:
             subprocess.run([sys.executable, CFG_SCRIPT, 'includes'],
                            check=True, timeout=60)
         except (OSError, subprocess.SubprocessError) as e:
-            logging.warning("t1_mcu_version: %s includes failed: %s",
+            logging.warning("deltakit_mcu_version: %s includes failed: %s",
                             CFG_SCRIPT, e)
             return
         what = ("adds the ADXL345 (adxl.cfg)" if not is_stock(version)
@@ -77,4 +77,4 @@ class T1McuVersion:
 
 
 def load_config(config):
-    return T1McuVersion(config)
+    return DeltakitMcuVersion(config)

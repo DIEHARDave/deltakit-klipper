@@ -2,7 +2,7 @@
 # Back up the T1 Pro mainboard's whole flash (bootloader and firmware, 512 KB),
 # plus its option bytes, before flashing anything to the mainboard.
 #
-#   sudo ~/FLSUN_klipper/tools/backup_mcu.sh [out dir]   (default ~/mcu_backup)
+#   sudo ~/deltakit-klipper/tools/backup_mcu.sh [out dir]   (default ~/mcu_backup)
 #
 # Stops Klipper for about 12 minutes and starts it again. Copy the files to
 # your computer afterwards: FLSun's STM32 is read-protected, so this is the

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Offline check of FLSUN_klipper's config with upstream Klipper, on any Linux PC
+# Offline check of deltakit-klipper's config with upstream Klipper, on any Linux PC
 # (WSL works), without a printer. Klipper runs in batch mode against the stock
 # T1 Pro mainboard's command dictionary (read from its flash), so a config that
 # needs commands the stock mainboard firmware lacks fails here.
@@ -35,7 +35,7 @@ case "$MODEL" in
     v400)   FIXTURE="$TEST/v400" ;;   # no product.ini: printer.cfg tells the model
     *) echo "MODEL must be t1_pro, s1, s1_pro or v400"; exit 2 ;;
 esac
-# The mainboard version extras/t1_mcu_version.py would have recorded.
+# The mainboard version extras/deltakit_mcu_version.py would have recorded.
 export FLSUN_KLIPPER_MCU_VERSION_FILE="$WORK/flsun_klipper_mcu_version"
 export FLSUN_KLIPPER_STOCK_SHAPER_FILE="$WORK/flsun_klipper_stock_shaper"
 python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$DICT" > "$FLSUN_KLIPPER_MCU_VERSION_FILE"

@@ -4,7 +4,7 @@
 # firmware use t1_spi_flash.py.
 #
 # Run with Klipper stopped:
-#   ~/klippy-env-upstream/bin/python ~/FLSUN_klipper/tools/t1_sd_card.py ls
+#   ~/klippy-env-upstream/bin/python ~/deltakit-klipper/tools/t1_sd_card.py ls
 #   ... t1_sd_card.py put <name on card> <local file> [<name> <file> ...]
 #   ... t1_sd_card.py get <name on card> <local file>
 #   ... t1_sd_card.py rm <name on card>

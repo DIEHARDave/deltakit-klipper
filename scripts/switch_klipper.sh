@@ -1,9 +1,9 @@
 #!/bin/bash
 # Switch the FLSun T1 Pro, T1, S1 or V400 between FLSun's stock Klipper and upstream Klipper.
 #
-#   sudo ~/FLSUN_klipper/scripts/switch_klipper.sh upstream   ~/klipper-upstream, printer_upstream.cfg
-#   sudo ~/FLSUN_klipper/scripts/switch_klipper.sh stock      FLSun's ~/klipper, printer.cfg
-#   ~/FLSUN_klipper/scripts/switch_klipper.sh status          which one is set up, and its state
+#   sudo ~/deltakit-klipper/scripts/switch_klipper.sh upstream   ~/klipper-upstream, printer_upstream.cfg
+#   sudo ~/deltakit-klipper/scripts/switch_klipper.sh stock      FLSun's ~/klipper, printer.cfg
+#   ~/deltakit-klipper/scripts/switch_klipper.sh status          which one is set up, and its state
 #
 # Upstream is a systemd drop-in that overrides only the Python, the Klipper path and
 # the config file. FLSun's klipper.service and klipper.env are never edited; "stock"
@@ -11,7 +11,7 @@
 #
 # FLSun's Klipper only talks to FLSun's mainboard firmware. "stock" refuses while the
 # mainboard runs anything else (upstream Klipper records the version it reports, see
-# extras/t1_mcu_version.py). After flashing FLSun's firmware back, "stock --force".
+# extras/deltakit_mcu_version.py). After flashing FLSun's firmware back, "stock --force".
 set -u
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOME_PI=/home/pi
@@ -107,7 +107,7 @@ EOF
     chown pi:pi "$ENV_UP"
     mkdir -p "$DROPIN_DIR"
     cat > "$DROPIN" <<EOF
-# Written by FLSUN_klipper (switch_klipper.sh). Delete it, or run
+# Written by deltakit-klipper (switch_klipper.sh). Delete it, or run
 # "sudo $REPO_DIR/scripts/switch_klipper.sh stock", to go back to FLSun's Klipper.
 [Service]
 WorkingDirectory=$HOME_PI/klipper-upstream

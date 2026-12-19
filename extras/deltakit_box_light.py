@@ -9,7 +9,7 @@
 LIGHT_PATH = '/sys/class/gpio/gpio108/value'
 
 
-class T1BoxLight:
+class DeltakitBoxLight:
     def __init__(self, config):
         self.printer = config.get_printer()
         self.path = config.get('path', LIGHT_PATH)
@@ -37,4 +37,4 @@ class T1BoxLight:
 
 
 def load_config(config):
-    return T1BoxLight(config)
+    return DeltakitBoxLight(config)

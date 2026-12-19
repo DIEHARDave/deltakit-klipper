@@ -9,7 +9,7 @@
 #     It's written to a temporary file, flushed and renamed, so a power cut
 #     leaves either the old checkpoint or the new one, never a broken file.
 #   - When a print completes or is cancelled, the checkpoint is removed.
-#   - After a restart, printer.t1_power_loss.interrupted is True until the
+#   - After a restart, printer.deltakit_power_loss.interrupted is True until the
 #     print is resumed (RESUME_INTERRUPTED, in power_loss.cfg) or discarded
 #     (PLR_DISCARD).
 #
@@ -32,7 +32,7 @@ import json, logging, os, threading
 DEFAULT_PATH = '~/printer_data/flsun_klipper_power_loss.json'
 
 
-class T1PowerLoss:
+class DeltakitPowerLoss:
     def __init__(self, config):
         self.printer = printer = config.get_printer()
         self.reactor = printer.get_reactor()
@@ -85,7 +85,7 @@ class T1PowerLoss:
     def _check_polarity(self, eventtime):
         if self.pin_active:
             self.pin_disabled = True
-            msg = ("t1_power_loss: power_loss_pin %s reads active with the "
+            msg = ("deltakit_power_loss: power_loss_pin %s reads active with the "
                    "power on; ignoring it (check its polarity)" % (self.pin,))
             logging.warning(msg)
             self.gcode.respond_info(msg.split(': ', 1)[1])
@@ -102,10 +102,10 @@ class T1PowerLoss:
             return self.reactor.NEVER
         stats = self.print_stats.get_status(eventtime)
         if stats['state'] != 'printing' or not self.state:
-            logging.info("t1_power_loss: power loss signal (not printing)")
+            logging.info("deltakit_power_loss: power loss signal (not printing)")
             return self.reactor.NEVER
         self.power_lost = True
-        logging.warning("t1_power_loss: power loss at file position %s",
+        logging.warning("deltakit_power_loss: power loss at file position %s",
                         self.vsd.get_status(eventtime).get('file_position'))
         state = dict(self.state, power_lost=True)
         self.state = state
@@ -115,7 +115,7 @@ class T1PowerLoss:
             try:
                 webhooks.call_remote_method('shutdown_machine')
             except self.printer.command_error:
-                logging.warning("t1_power_loss: Moonraker isn't connected; "
+                logging.warning("deltakit_power_loss: Moonraker isn't connected; "
                                 "the host isn't shut down")
         self.printer.invoke_shutdown("Power loss detected (%s)" % (self.pin,))
         return self.reactor.NEVER
@@ -129,7 +129,7 @@ class T1PowerLoss:
         except FileNotFoundError:
             return None
         except Exception:
-            logging.exception("t1_power_loss: ignoring unreadable %s", self.path)
+            logging.exception("deltakit_power_loss: ignoring unreadable %s", self.path)
             return None
 
     def _write(self, state, wait=False):
@@ -152,7 +152,7 @@ class T1PowerLoss:
                     finally:
                         os.close(dfd)
                 except Exception:
-                    logging.exception("t1_power_loss: can't write %s", self.path)
+                    logging.exception("deltakit_power_loss: can't write %s", self.path)
         if wait:
             # Power is going: write it now.
             write_out()
@@ -224,7 +224,7 @@ class T1PowerLoss:
         """Remove the checkpoint when the print ends normally."""
         state = self.print_stats.get_status(eventtime)['state']
         if state in ('complete', 'cancelled'):
-            logging.info("t1_power_loss: print %s, checkpoint removed", state)
+            logging.info("deltakit_power_loss: print %s, checkpoint removed", state)
             self._clear()
         if state in ('printing', 'paused'):
             return eventtime + 2.
@@ -281,4 +281,4 @@ class T1PowerLoss:
 
 
 def load_config(config):
-    return T1PowerLoss(config)
+    return DeltakitPowerLoss(config)

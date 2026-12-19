@@ -36,7 +36,7 @@ class StockVersions(unittest.TestCase):
         os.environ["FLSUN_KLIPPER_MCU_VERSION_FILE"] = self.version_file
         os.environ["FLSUN_KLIPPER_PRODUCT_INI"] = os.path.join(self.dir, "product.ini")
         self.cfg = load("cfg", os.path.join(REPO, "scripts", "flsun_klipper_cfg.py"))
-        self.ext = load("ext", os.path.join(REPO, "extras", "t1_mcu_version.py"))
+        self.ext = load("ext", os.path.join(REPO, "extras", "deltakit_mcu_version.py"))
 
     def tearDown(self):
         shutil.rmtree(self.dir)
@@ -74,7 +74,7 @@ class StockVersions(unittest.TestCase):
         config = types.SimpleNamespace(
             get_printer=lambda: printer, get=lambda k, d: self.version_file)
         with mock.patch.object(self.ext.subprocess, "run") as run:
-            self.ext.T1McuVersion(config)._identify()
+            self.ext.DeltakitMcuVersion(config)._identify()
         return run.called, warnings
 
     def test_identify_restarts_only_across_stock_and_flashed(self):

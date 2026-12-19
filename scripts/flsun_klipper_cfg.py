@@ -41,7 +41,7 @@ CONFIG_DIR = os.environ.get("FLSUN_KLIPPER_CONFIG_DIR",
 STOCK_CFG = os.path.join(CONFIG_DIR, "printer.cfg")
 UPSTREAM_CFG = os.path.join(CONFIG_DIR, "printer_upstream.cfg")
 INCLUDES_CFG = os.path.join(CONFIG_DIR, "flsun_klipper_includes.cfg")
-# The mainboard firmware upstream Klipper last saw (extras/t1_mcu_version.py).
+# The mainboard firmware upstream Klipper last saw (extras/deltakit_mcu_version.py).
 # Anything but FLSun's own gets adxl.cfg, which FLSun's firmware can't run.
 MCU_VERSION_FILE = os.environ.get(
     "FLSUN_KLIPPER_MCU_VERSION_FILE",
@@ -137,11 +137,11 @@ DEFAULT_MODEL = "t1_pro"
 MODEL_INCLUDE_RE = re.compile(r"^\[include\s+flsun_klipper/(\w+)\.cfg\s*\]", re.M)
 
 HEADER = """\
-# printer.cfg for UPSTREAM Klipper on the {name}, used while FLSUN_klipper
+# printer.cfg for UPSTREAM Klipper on the {name}, used while deltakit-klipper
 # runs upstream Klipper. FLSun's printer.cfg stays as it was for FLSun's Klipper.
 #
 # The hardware and FLSun's macros come from flsun_klipper/{cfg}, which is
-# updated with FLSUN_klipper. Add your own changes below it. The [include] lines
+# updated with deltakit-klipper. Add your own changes below it. The [include] lines
 # that plugins add to printer.cfg are copied into flsun_klipper_includes.cfg
 # each time Klipper starts, so you don't need to repeat them here.
 #
@@ -563,7 +563,7 @@ def cmd_includes():
             lines.append(ADXL_INCLUDE % (adxl, mcu_version))
         # SHAPER_CALIBRATE needs numpy; an update may come without install.sh.
         cmd_numpy()
-    text = ("# Written by FLSUN_klipper each time upstream Klipper starts: the [include]\n"
+    text = ("# Written by deltakit-klipper each time upstream Klipper starts: the [include]\n"
             "# lines of printer.cfg. Don't edit; changes are overwritten.\n\n"
             + "\n".join(lines) + "\n")
     try:

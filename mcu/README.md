@@ -71,16 +71,16 @@ For example:
 
 ```sh
 sudo /home/pi/klippy-env-upstream/bin/python \
-  ~/FLSUN_klipper/mcu/t1_flash.py backup \
+  ~/deltakit-klipper/mcu/t1_flash.py backup \
   /home/pi/printer_data/config/mcu_backup/t1-full.bin
 
 sudo /home/pi/klippy-env-upstream/bin/python \
-  ~/FLSUN_klipper/mcu/t1_flash.py install \
+  ~/deltakit-klipper/mcu/t1_flash.py install \
   --backup /home/pi/printer_data/config/mcu_backup/t1-full.bin \
-  --image ~/FLSUN_klipper/mcu/firmware/klipper.bin
+  --image ~/deltakit-klipper/mcu/firmware/klipper.bin
 
 sudo /home/pi/klippy-env-upstream/bin/python \
-  ~/FLSUN_klipper/mcu/t1_flash.py rollback \
+  ~/deltakit-klipper/mcu/t1_flash.py rollback \
   --backup /home/pi/printer_data/config/mcu_backup/t1-full.bin
 ```
 
@@ -124,7 +124,7 @@ all four printers: Klipper takes the pins from the printer's config.
 
 ## What you need (T1 Pro procedure below)
 
-- A T1 Pro running upstream Klipper through [DeltaKit Klipper](../README.md), which needs [DeltaKit Moonraker](https://github.com/DIEHARDave/deltakit-moonraker). `sudo ~/FLSUN_klipper/scripts/switch_klipper.sh status` should say `Set up: upstream Klipper`. For a regular T1, use [the no-bootloader procedure above](#the-regular-t1-no-bootloader).
+- A T1 Pro running upstream Klipper through [DeltaKit Klipper](../README.md), which needs [DeltaKit Moonraker](https://github.com/DIEHARDave/deltakit-moonraker). `sudo ~/deltakit-klipper/scripts/switch_klipper.sh status` should say `Set up: upstream Klipper`. For a regular T1, use [the no-bootloader procedure above](#the-regular-t1-no-bootloader).
 - A **FAT32 microSD card in the mainboard's own slot**. That's not the slot on the printer's Linux board: the mainboard can't see that one. The card used here is 64 GB. MKS bootloaders can be picky about large cards, so if the flash isn't picked up, try one of 32 GB or less.
 - SSH access as `root`, or as `pi` with `sudo`, and access to the printer's power switch.
 - About 30 minutes. The printer can't print during the update.
@@ -132,7 +132,7 @@ all four printers: Klipper takes the pins from the printer's config.
 ## Updating
 
 ```sh
-sudo python3 ~/FLSUN_klipper/mcu/mcu_update.py
+sudo python3 ~/deltakit-klipper/mcu/mcu_update.py
 ```
 
 The script does one step and asks before the next. It remembers where it is: after the power cycle, or after any interruption, run the same command again and it carries on. `... mcu_update.py status` shows where it's at.
@@ -155,7 +155,7 @@ Any of these puts back the firmware the mainboard had before (FLSun's, normally)
 1. **Over SSH:**
 
    ```sh
-   sudo python3 ~/FLSUN_klipper/mcu/mcu_update.py rollback
+   sudo python3 ~/deltakit-klipper/mcu/mcu_update.py rollback
    ```
 
    It writes the firmware from your backup to the card. If there's no backup, it writes FLSun's stock image from `stock/`. Then it asks you to power-cycle. Run the same command again afterwards to check. The first start on the old firmware stops with an "MCU Protocol error" while Klipper drops `adxl.cfg`; the script restarts Klipper once to clear that.
@@ -189,7 +189,7 @@ The tools it uses, in `../tools/`:
 ```sh
 git clone https://github.com/Klipper3d/klipper && cd klipper
 git checkout ee2c6fb6b                          # or a newer Klipper
-cp ~/FLSUN_klipper/mcu/firmware/klipper.config .config
+cp ~/deltakit-klipper/mcu/firmware/klipper.config .config
 make olddefconfig && make
 ```
 

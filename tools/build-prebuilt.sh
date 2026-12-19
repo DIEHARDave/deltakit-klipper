@@ -1,8 +1,8 @@
 #!/bin/bash
 # Packs the prebuilt Python wheels install.sh downloads, from a printer that
-# FLSUN_klipper is already installed on (so ~/klippy-env-upstream exists). Run
+# deltakit-klipper is already installed on (so ~/klippy-env-upstream exists). Run
 # as pi:
-#   ~/FLSUN_klipper/tools/build-prebuilt.sh
+#   ~/deltakit-klipper/tools/build-prebuilt.sh
 # Writes ~/prebuilt/klipper-wheels-<pytag>-armv7l-<os>.tar: a wheel for every
 # package in Klipper's klippy-requirements.txt plus numpy, built for this
 # printer's Python and OS so no printer has to compile them. The compiled ones
@@ -23,8 +23,8 @@ REQS="${KLIPPER_DIR}/scripts/klippy-requirements.txt"
 msg() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 
-[ -x "${ENV_DIR}/bin/pip" ] || die "${ENV_DIR} not found; run FLSUN_klipper/install.sh first"
-[ -f "$REQS" ] || die "$REQS not found; run FLSUN_klipper/install.sh first"
+[ -x "${ENV_DIR}/bin/pip" ] || die "${ENV_DIR} not found; run deltakit-klipper/install.sh first"
+[ -f "$REQS" ] || die "$REQS not found; run deltakit-klipper/install.sh first"
 
 # The Python tag (cp38, cp313), the wheel arch tag and the OS tag that name the
 # asset. The arch is the interpreter's own (sysconfig.get_platform()), not the

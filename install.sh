@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs upstream Klipper on the FLSun T1 Pro (and T1, S1, S1 Pro, V400), beside FLSun's own.
-# Run as the pi user from the cloned repo: ~/FLSUN_klipper/install.sh
+# Run as the pi user from the cloned repo: ~/deltakit-klipper/install.sh
 #
 #   0. on the V400 (FLSun's older ~/klipper_config layout), makes ~/printer_data
 #      from links into FLSun's folders (scripts/legacy_layout.sh; nothing moved),

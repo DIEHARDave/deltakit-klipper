@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The S1's power-loss pin in extras/t1_power_loss.py, with a stand-in for
+"""The S1's power-loss pin in extras/deltakit_power_loss.py, with a stand-in for
 Klipper: what a PD3 signal does while printing, while idle, after a short
 glitch, and with the pin's polarity wrong.
 
@@ -26,7 +26,7 @@ def load(name, path):
     return module
 
 
-plr = load("t1_power_loss", os.path.join(REPO, "extras", "t1_power_loss.py"))
+plr = load("deltakit_power_loss", os.path.join(REPO, "extras", "deltakit_power_loss.py"))
 
 
 class CommandError(Exception):
@@ -192,7 +192,7 @@ class PowerLossPin(unittest.TestCase):
         printer = Printer(state)
         options.setdefault('path', self.path)
         options.setdefault('power_loss_pin', 'PD3')
-        module = plr.T1PowerLoss(Config(printer, options))
+        module = plr.DeltakitPowerLoss(Config(printer, options))
         printer.handlers['klippy:ready']()
         if options['power_loss_pin']:
             self.assertEqual(printer.buttons.registered[0][0], ['PD3'])
