@@ -602,12 +602,17 @@ def cmd_extras():
         rel = "klippy/extras/" + name
         if rel not in ignored:
             new_ignored.append(rel)
-    # Links to modules this repo no longer has.
+    # Broken links to modules this repo no longer has. Compare the resolved
+    # target directory, not the raw target string, so a link made before the
+    # repo was renamed (its target under the old ~/FLSUN_klipper path, which
+    # now resolves here through the folder's compatibility symlink) is still
+    # recognized as ours and removed.
+    extras_real = os.path.realpath(EXTRAS_DIR)
     for name in os.listdir(target):
         link = os.path.join(target, name)
-        if (os.path.islink(link)
-                and os.readlink(link).startswith(EXTRAS_DIR + os.sep)
-                and not os.path.exists(link)):
+        if not os.path.islink(link) or os.path.exists(link):
+            continue
+        if os.path.realpath(os.path.dirname(os.readlink(link))) == extras_real:
             os.remove(link)
             print("Removed %s" % link)
     if new_ignored and os.path.isdir(os.path.dirname(exclude)):
