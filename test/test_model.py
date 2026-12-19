@@ -195,6 +195,19 @@ class Model(unittest.TestCase):
         self.create()
         self.assertIn("[include flsun_klipper/adxl.cfg]", self.includes("v0.14.0"))
 
+    def test_includes_wildcard_brackets(self):
+        # pushraker writes [include pushraker.cf[g]]: the name keeps both
+        # brackets, with or without the file, and a comment stays out of it
+        self.stock(T1_CFG)
+        with open(self.cfg.STOCK_CFG, encoding="utf-8") as f:
+            text = f.read()
+        with open(self.cfg.STOCK_CFG, "w", encoding="utf-8") as f:
+            f.write("[include pushraker.cf[g]]\n[include extra.cfg]  # note]\n" + text)
+        self.create()
+        out = self.includes("v0.14.0")
+        self.assertIn("[include pushraker.cf[g]]\n", out)
+        self.assertIn("[include extra.cfg]\n", out)
+
 
 if __name__ == "__main__":
     sys.exit(unittest.main())

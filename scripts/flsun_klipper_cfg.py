@@ -76,7 +76,10 @@ KLIPPER_DIR = os.environ.get("FLSUN_KLIPPER_KLIPPER_DIR",
 KLIPPY_PYTHON = os.environ.get(
     "FLSUN_KLIPPER_PYTHON", os.path.expanduser("~pi/klippy-env-upstream/bin/python"))
 
-INCLUDE_RE = re.compile(r"^\[include\s+([^\]]+?)\s*\]")
+# The name runs to the "]" that ends the line (before a comment), so a
+# wildcard like pushraker.cf[g] (include only if the file is there) keeps its
+# own brackets.
+INCLUDE_RE = re.compile(r"^\[include\s+(.+?)\s*\]\s*(?:[#;].*)?$")
 
 # Settings each printer calibrates, which t1_pro.cfg and s1.cfg can't set:
 # upstream's SAVE_CONFIG refuses to save an option that an included file sets,
