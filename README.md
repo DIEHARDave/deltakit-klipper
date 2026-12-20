@@ -7,7 +7,7 @@
 
 # DeltaKit Klipper (deltakit-klipper)
 
-*Formerly FLSUN_klipper. Part of DeltaKit, the plugin family for the FLSun T1 and T1 Pro. The folder on the printer is now `~/deltakit-klipper` and the plugin is `deltakit-klipper`. The config-link folder (`~/printer_data/config/flsun_klipper`), the `flsun_klipper_*` state files and the G-code macro names are unchanged, so existing `printer_upstream.cfg` includes keep working.*
+*Formerly FLSUN_klipper. Part of DeltaKit, the plugin family for FLSun printers. The folder on the printer is now `~/deltakit-klipper` and the plugin is `deltakit-klipper`. The config-link folder (`~/printer_data/config/flsun_klipper`), the `flsun_klipper_*` state files and the G-code macro names are unchanged, so existing `printer_upstream.cfg` includes keep working.*
 
 > **Easiest install: use [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater).** Install DeltaKit Updater once, then turn on `deltakit-klipper` in its **PLUGINS** window (a button in Mainsail's and Fluidd's Macros panel). It installs this plugin, keeps it updated and can remove it again. It needs `deltakit-moonraker`: turn both on at the same time and DeltaKit Updater installs Moonraker first. The manual steps under [Install](#install) still work.
 
