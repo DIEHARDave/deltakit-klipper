@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
-"""The S1's power-loss pin in extras/deltakit_power_loss.py, with a stand-in for
-Klipper: what a PD3 signal does while printing, while idle, after a short
-glitch, and with the pin's polarity wrong.
+"""extras/deltakit_power_loss.py with a stand-in for Klipper: the checkpoint
+taken every 10 s and written once the moves before it ran, and the S1's
+power-loss pin: what a PD3 signal does while printing, while idle, after a
+short glitch, and with the pin's polarity wrong.
 
     python3 test/test_power_loss_pin.py
 """
 
+import contextlib
 import importlib.util
 import json
 import os
 import shutil
 import tempfile
-import threading
-import types
 import unittest
-from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -73,12 +72,34 @@ class Status:
         return self.status
 
 
+class VirtualSD(Status):
+    def __init__(self, status):
+        Status.__init__(self, status)
+        self.active = True
+
+    def is_active(self):
+        return self.active
+
+    def is_cmd_from_sd(self):
+        return False
+
+
 class Gcode:
     def __init__(self):
         self.messages = []
+        self.scripts = []
+        self.locked = 0
 
     def register_command(self, name, func, desc=None):
         return lambda gcmd: None
+
+    @contextlib.contextmanager
+    def get_mutex(self):
+        self.locked += 1
+        yield
+
+    def run_script_from_command(self, script):
+        self.scripts.append(script)
 
     def respond_info(self, msg):
         self.messages.append(msg)
@@ -118,13 +139,16 @@ class Printer:
             'print_stats': Status({'state': state, 'print_duration': 10.,
                                    'info': {'current_layer': 7,
                                             'total_layer': 90}}),
-            'virtual_sdcard': Status({'file_path': '/g/part.gcode',
-                                      'file_position': 1234}),
+            'virtual_sdcard': VirtualSD({'file_path': '/g/part.gcode',
+                                         'file_position': 1234}),
             'gcode_move': Status({'gcode_position': z, 'homing_origin': z,
                                   'absolute_coordinates': True,
                                   'absolute_extrude': False,
-                                  'speed_factor': 1., 'extrude_factor': 1.}),
-            'toolhead': Status({}),
+                                  'speed_factor': 1., 'extrude_factor': 1.,
+                                  'speed': 50.}),
+            'toolhead': Status({'max_velocity': 300., 'max_accel': 3000.,
+                                'square_corner_velocity': 5.,
+                                'minimum_cruise_ratio': .5}),
             'extruder': Status({'target': 220., 'pressure_advance': .015}),
             'heater_bed': Status({'target': 60.}),
             'heater_generic HotBed1': Status({'target': 55.}),
@@ -168,22 +192,8 @@ class Config:
         return choices[self.options.get(option, default)]
 
 
-class SyncThread:
-    """The checkpoint writes, in the test's own thread."""
-
-    def __init__(self, target, daemon=None):
-        self.target = target
-
-    def start(self):
-        self.target()
-
-
 class PowerLossPin(unittest.TestCase):
     def setUp(self):
-        patch = mock.patch.object(plr, 'threading', types.SimpleNamespace(
-            Thread=SyncThread, Lock=threading.Lock))
-        patch.start()
-        self.addCleanup(patch.stop)
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir)
         self.path = os.path.join(self.dir, 'plr.json')
@@ -199,9 +209,12 @@ class PowerLossPin(unittest.TestCase):
             self.pin = printer.buttons.registered[0][1]
             if pin_at_start:
                 self.pin(printer.reactor.now, 1)
-        printer.reactor.advance(3.)  # the polarity check
+        printer.reactor.advance(3.)  # the polarity check, the first save
         if state == 'printing':
-            module._checkpoint()
+            # written once the moves before it ran
+            printer.reactor.advance(plr.WRITE_DELAY)
+            module.writer.flush()
+        self.addCleanup(module.writer.stop)
         return printer, module
 
     def saved(self):
@@ -257,6 +270,56 @@ class PowerLossPin(unittest.TestCase):
         self.pin(printer.reactor.now, 1)
         printer.reactor.advance(0.1)
         self.assertIsNone(printer.shutdown_msg)
+
+    def test_saved_without_slicer_layers(self):
+        printer, module = self.start(power_loss_pin=None)
+        saved = self.saved()
+        self.assertEqual(saved['file_position'], 1234)
+        self.assertEqual(saved['velocity'], [300., 3000., 5., .5])
+        self.assertIsNone(plr.check_state(saved))
+        self.assertGreater(printer.gcode.locked, 0)
+
+    def test_state_waits_for_the_moves_before_it(self):
+        printer, module = self.start(power_loss_pin=None)
+        sd = printer.objects['virtual_sdcard'].status
+        sd['file_position'] = 5000
+        printer.reactor.advance(module.interval)       # taken
+        module.writer.flush()
+        self.assertEqual(self.saved()['file_position'], 1234)
+        printer.reactor.advance(plr.WRITE_DELAY)       # written
+        module.writer.flush()
+        self.assertEqual(self.saved()['file_position'], 5000)
+
+    def test_power_loss_drops_a_state_not_written_yet(self):
+        printer, module = self.start()
+        printer.objects['virtual_sdcard'].status['file_position'] = 5000
+        printer.reactor.advance(module.interval)       # taken, not written
+        self.pin(printer.reactor.now, 1)
+        printer.reactor.advance(0.1)
+        self.assertEqual(self.saved()['file_position'], 1234)
+        self.assertTrue(self.saved()['power_lost'])
+
+    def test_complete_removes_the_checkpoint(self):
+        printer, module = self.start(power_loss_pin=None)
+        printer.objects['print_stats'].status['state'] = 'complete'
+        printer.reactor.advance(1.)
+        module.writer.flush()
+        self.assertFalse(os.path.exists(self.path))
+        self.assertFalse(module.get_status(0)['interrupted'])
+
+    def test_checkpoint_from_before_the_start(self):
+        printer, module = self.start(power_loss_pin=None)
+        printer2 = Printer('standby')
+        module2 = plr.DeltakitPowerLoss(Config(printer2, {'path': self.path}))
+        self.assertTrue(module2.get_status(0)['interrupted'])
+        self.assertEqual(module2.get_status(0)['checkpoint']['current_layer'], 7)
+
+    def test_broken_checkpoint_is_ignored(self):
+        with open(self.path, 'w') as f:
+            json.dump({'file_path': '/g/part.gcode'}, f)
+        module = plr.DeltakitPowerLoss(Config(Printer('standby'),
+                                              {'path': self.path}))
+        self.assertFalse(module.get_status(0)['interrupted'])
 
     def test_no_pin_configured(self):
         printer, module = self.start(power_loss_pin=None)

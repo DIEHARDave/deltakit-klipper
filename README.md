@@ -94,12 +94,13 @@ Switching restarts Klipper and refuses to run during a print. With DeltaKit Upda
 
 ## Power loss recovery
 
-Like FLSun's, it saves where the print is at each layer change: the file and the position in it, the toolhead position, the temperatures, fan, Z offset, bed mesh and pressure advance. The checkpoint is written to a new file that then replaces the old one, so a power cut never leaves a broken checkpoint. When the print completes or is cancelled, it's removed.
+It works like Kiln OS's power-loss resume. While printing, it saves where the print is every 10 seconds: the file and the position in it, the toolhead position, the temperatures, fan, Z offset, the bed mesh in use (an adaptive one too), pressure advance, extruder current, speed limits and the slicer's layer count. Nothing has to be set in the slicer. Each save is taken between two G-code lines and written 3 seconds later, once the printer has carried out the moves before it. The checkpoint is written to a new file that then replaces the old one, so a power cut never leaves a broken checkpoint. When the print completes or is cancelled, it's removed.
 
 After the power comes back, Mainsail and Fluidd ask whether to continue the print. Check that the part is still stuck to the bed first. **Resume** (or `RESUME_INTERRUPTED`) warms the bed and the nozzle and homes; on a delta that moves the nozzle up, away from the part. Then it heats to the print's temperatures, restores the offset, mesh and fan, moves over the part and carries on. **Discard** (or `PLR_DISCARD`) forgets the print.
 
-- The layer that was printing when the power went is printed again from its start, so there may be a mark at that height.
-- The slicer has to report layers. In Orca, the printer's **Layer change G-code** needs `SET_PRINT_STATS_INFO CURRENT_LAYER={layer_num + 1}`, and the **Machine start G-code** `SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]`. Without them nothing is saved.
+- The print goes on from the last save, so up to about 13 seconds of it is printed again, and there may be a mark at that height. Before lowering the nozzle onto the part it primes 3 mm of filament.
+- The prompt shows the layer when the slicer reports layers (in Orca, `SET_PRINT_STATS_INFO CURRENT_LAYER={layer_num + 1}` in the **Layer change G-code** and `SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]` in the **Machine start G-code**), else only the height.
+- A checkpoint saved by an older DeltaKit Klipper (at a layer change) still resumes.
 - If the bed cooled down long enough for the part to come loose, resuming won't help.
 - Moonraker's history shows the resumed part as a new job.
 
@@ -109,7 +110,7 @@ After the power comes back, Mainsail and Fluidd ask whether to continue the prin
 2. It asks Moonraker to shut the core board down cleanly.
 3. It stops at once, so the motors and heaters stop drawing on what's left in the power supply.
 
-The print still resumes from the start of the layer. A signal shorter than 0.05 s is ignored (`power_loss_debounce`). Outside a print, the signal does nothing. `power_loss_host: keep` leaves the core board running. If `PD3` already reads "power lost" when Klipper starts, the signal is ignored and Klipper says so in the console. `printer.deltakit_power_loss.power_loss_pin` then shows `ignored`.
+The print resumes from the last checkpoint written before the signal; a save taken but not yet written is dropped, since the moves before it may not have run. A signal shorter than 0.05 s is ignored (`power_loss_debounce`). Outside a print, the signal does nothing. `power_loss_host: keep` leaves the core board running. If `PD3` already reads "power lost" when Klipper starts, the signal is ignored and Klipper says so in the console. `printer.deltakit_power_loss.power_loss_pin` then shows `ignored`.
 
 ## Input shaping
 
