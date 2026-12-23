@@ -23,6 +23,8 @@ All of this was done on a real FLSun T1 Pro (FLSun firmware 1.0.0.6, mainboard f
 | 8. `MEASURING_RESONANCES` | X: EI 40.6 Hz (MZV 34.6 Hz, 2.9 % vibrations). Y: MZV 34.6 Hz. Saved. An earlier manual run on the same printer gave the same values. |
 | Test print | `calicat_PLA_12m41s.gcode` (PLA, OrcaSlicer, adaptive mesh) completed: all 175 layers in 13 min 42 s, 1735 of 1748 mm of filament, on the new firmware with the new input shaper. |
 
+**The bundled firmware is now Klipper v0.14.0** (since 2026-12-22); the run above installed `v0.13.0-816-gee2c6fb6b`. The flashing steps are the same and the commands it understands are the same as v0.13.0-816's. Its code is byte-identical to the v0.14 image that a T1 Pro has been running since 2026-12-22 (flashed by Kiln OS, which builds the same Klipper with the same settings and came up ready); only the version text differs. The guided run hasn't been repeated with the v0.14.0 image yet.
+
 **The rollback was tested on the same printer too.** Just before that run, `mcu_update.py rollback` put FLSun's stock firmware back on the flashed mainboard. After the power cycle, the first start stopped with "MCU Protocol error" while Klipper dropped `adxl.cfg`. The script restarted Klipper, and it came up ready on `v0.10.0-439-gdfa5afdf` with FLSun's two usual warnings.
 
 ## The regular T1 (no bootloader)
@@ -170,7 +172,7 @@ After rolling back, `switch_klipper.sh stock` works again; it refuses while the 
 |---|---|
 | `mcu_update.py` | The guided update and rollback. Python 3.7, standard library only. |
 | `t1_flash.py` | Backup, no-bootloader install, and rollback for a regular T1. |
-| `firmware/klipper.bin` | Klipper `v0.13.0-816-gee2c6fb6b` for the T1 Pro mainboard, plain, **not** converted for the bootloader. |
+| `firmware/klipper.bin` | Klipper `v0.14.0-0-gc9559fa04` (the v0.14.0 release, the same Klipper DeltaKit Klipper installs) for the T1 Pro mainboard, plain, **not** converted for the bootloader. |
 | `firmware/klipper.dict` | Its command dictionary. |
 | `firmware/klipper.config` | The `make menuconfig` settings it was built with. |
 | `stock/stock_klipper_app.bin` | FLSun's mainboard firmware (`v0.10.0-439-gdfa5afdf`, plain), read from a T1 Pro: the fallback rollback image. It's unmodified upstream Klipper v0.10, GPLv3; FLSun didn't change Klipper's `src/`. |
@@ -188,10 +190,12 @@ The tools it uses, in `../tools/`:
 
 ```sh
 git clone https://github.com/Klipper3d/klipper && cd klipper
-git checkout ee2c6fb6b                          # or a newer Klipper
+git checkout v0.14.0                            # c9559fa04, or a newer Klipper
 cp ~/deltakit-klipper/mcu/firmware/klipper.config .config
 make olddefconfig && make
 ```
+
+The bundled image was built this way with Arm GNU Toolchain 13.2.rel1; with that toolchain the build comes out byte-identical. Other compilers give a different but equivalent image.
 
 The settings: STM32F103 (`stm32f103xe`), 28 KiB bootloader (application at `0x08007000`), 8 MHz crystal, serial on USART3 (PB11/PB10), 250000 baud. Use `out/klipper.bin` as it is. `t1_spi_flash.py` converts it for the MKS bootloader (`scripts/update_mks_robin.py`) by itself, so an image converted beforehand would be converted twice and wouldn't run. To flash your own build with the script, replace `firmware/klipper.bin` and `klipper.dict` and update `firmware/SHA256SUMS`.
 

@@ -18,7 +18,8 @@ from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STOCK = ["v0.10.0-439-gdfa5afdf", "v1.0.6.3-18-g9d78b20", "v1.0.6.3"]
-FLASHED = ["v0.13.0-816-gee2c6fb6b", "v1.0.6.30-1-gabc", "v0.10.0-439-gother"]
+FLASHED = ["v0.13.0-816-gee2c6fb6b", "v0.14.0-0-gc9559fa04",
+           "v0.14.0-17-g9ef7a5b01-kiln", "v1.0.6.30-1-gabc", "v0.10.0-439-gother"]
 
 
 def load(name, path):
