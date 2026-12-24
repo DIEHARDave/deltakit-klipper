@@ -90,7 +90,7 @@ sudo ~/deltakit-klipper/scripts/switch_klipper.sh upstream   # upstream Klipper 
 ~/deltakit-klipper/scripts/switch_klipper.sh status
 ```
 
-Switching restarts Klipper and refuses to run during a print.
+Switching restarts Klipper and refuses to run during a print. With DeltaKit Updater on a T1, the touchscreen says which Klipper it is switching to until Klipper is ready.
 
 ## Power loss recovery
 

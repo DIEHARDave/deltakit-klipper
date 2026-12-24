@@ -4,12 +4,20 @@
     sudo python3 ~/deltakit-klipper/mcu/mcu_update.py             next step
     sudo python3 ~/deltakit-klipper/mcu/mcu_update.py status      where it's at
     sudo python3 ~/deltakit-klipper/mcu/mcu_update.py rollback    back to the backup
+    sudo python3 ~/deltakit-klipper/mcu/mcu_update.py screen      its page on the screen
 
 One step at a time, each after you confirm: checks, backup of the whole
 mainboard flash, rollback image onto the mainboard's microSD card, the new
 firmware onto the card, power cycle, checks, PROBE_ACCURACY and
 MEASURING_RESONANCES. It remembers where it is, so run it again after the
 power cycle (or any interruption) and it carries on. See mcu/README.md.
+
+On a T1 with DeltaKit Updater, the touchscreen shows where it is meanwhile
+(DeltaKit Updater's screen_status.py): the step and its progress while one
+runs, what to do at the printer (the power cycle), and, at every start until
+the update is finished or rolled back, that it isn't finished. "screen" is
+what deltakit-screen-boot.service runs at start-up for that; after the power
+cycle it also checks which firmware the mainboard now runs.
 
 Standard library only, and Python 3.7, so FLSun's system Python can run it.
 """
@@ -19,6 +27,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -81,16 +90,47 @@ EXPECTED_NO_BOOTLOADER = {"s1": False, "s1_pro": True, "v400": False}
 
 STEPS = ["check", "backup", "card", "flash", "power_cycle", "verify",
          "probe", "resonances", "done"]
+# The steps' names on the touchscreen.
+STEP_NAMES = {
+    "check": "Checks", "backup": "Back up the mainboard",
+    "t1_backup": "Back up the mainboard",
+    "card": "Rollback image onto the mainboard's card",
+    "flash": "New firmware onto the card",
+    "t1_install": "Install the new firmware",
+    "power_cycle": "Switch the printer off and on",
+    "verify": "Check the new firmware", "probe": "PROBE_ACCURACY",
+    "resonances": "MEASURING_RESONANCES",
+    "rollback_power_cycle": "Switch the printer off and on (rollback)",
+}
+# From these steps on, something on the printer has changed (or is staged),
+# so the screen says the update isn't finished, at every start until it is.
+UNFINISHED = ("card", "flash", "t1_install", "power_cycle", "verify", "probe",
+              "resonances", "rollback_power_cycle")
+
+# The status page on the touchscreen: DeltaKit Updater's screen_status.py.
+SCREEN_STATUS = HOME + "/deltakit-updater/screen_status.py"
+SCREEN_TITLE = "Mainboard firmware update"
+SCREEN_HOOK = "mainboard-update"
+# At start-up, how long the screen's check waits for Klipper (seconds) before
+# it restarts Klipper once.
+BOOT_WAIT = 300
+READ_PROGRESS = re.compile(r"Read (\d+) of (\d+) bytes")
 
 
 # --- Output and questions ------------------------------------------------------------
 
 def say(msg=""):
     print(msg, flush=True)
+    for line in str(msg).split("\n"):
+        if line.strip():
+            _screen.log(line)
 
 
 def heading(n, title):
-    say("\n\033[1;36m== Step %d of %d: %s\033[0m" % (n, len(STEPS) - 1, title))
+    global _heading
+    _heading = "Step %d of %d: %s" % (n, len(STEPS) - 1, title)
+    _screen.show(_heading)
+    print("\n\033[1;36m== %s\033[0m" % _heading, flush=True)
 
 
 def ok(msg):
@@ -98,6 +138,7 @@ def ok(msg):
 
 
 def bad(msg):
+    _failed.append(msg)
     say("  \033[31mFAIL\033[0m %s" % msg)
 
 
@@ -106,16 +147,219 @@ def note(msg):
 
 
 def ask(question):
+    _screen.show(_heading or SCREEN_TITLE,
+                 big=["Waiting for your answer on the computer"],
+                 lines=[" ".join(question.split()) + " [y/N]"],
+                 tone="wait", hold=False, log=True)
     try:
         answer = input("\n%s [y/N] " % question).strip().lower()
     except EOFError:
         answer = ""
-    return answer in ("y", "yes")
+    yes = answer in ("y", "yes")
+    if yes:
+        _screen.show(_heading or SCREEN_TITLE, log=True)
+    return yes
 
 
 def stop(msg):
+    global _stop_message
+    _stop_message = msg
     say("\n\033[31m%s\033[0m" % msg)
     sys.exit(1)
+
+
+# --- The touchscreen -----------------------------------------------------------------
+
+class _NoScreen:
+    """Stands in for screen_status.Status where there is none."""
+    def show(self, *args, **kwargs):
+        pass
+
+    def log(self, line):
+        pass
+
+    def progress(self, value):
+        pass
+
+    def flush(self):
+        pass
+
+    def clear(self):
+        pass
+
+
+_screen = _NoScreen()
+_screen_module = None
+_heading = ""
+_stop_message = None
+# This run's failed checks (bad()), for the screen.
+_failed = []
+
+
+def open_screen():
+    """The status page on the touchscreen, where DeltaKit Updater has one
+    (screen_status.py, which decides whether this printer shows it). Without
+    it the update runs the same."""
+    global _screen, _screen_module
+    if os.geteuid() != 0 or not os.path.exists(SCREEN_STATUS):
+        return
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "deltakit_screen_status", SCREEN_STATUS)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _screen, _screen_module = module.Status(SCREEN_TITLE), module
+    except Exception as e:
+        print("(The touchscreen won't show this: %s)" % e, flush=True)
+
+
+def screen_hook(on):
+    """While the update isn't finished, deltakit-screen-boot.service runs
+    "screen" at every start."""
+    if _screen_module is None:
+        return
+    if on:
+        _screen_module.add_boot_hook(SCREEN_HOOK, [
+            sys.executable or "/usr/bin/python3", os.path.realpath(__file__),
+            "screen"])
+    else:
+        _screen_module.remove_boot_hook(SCREEN_HOOK)
+
+
+def short_version(version):
+    """v0.14.0-0-gc9559fa04 is the release v0.14.0."""
+    m = re.match(r"^(v[\d.]+)-0-g[0-9a-f]+$", version or "")
+    return m.group(1) if m else (version or "unknown")
+
+
+def next_step_lines(state):
+    step = state.get("step")
+    me = os.path.realpath(__file__)
+    lines = ["Next: %s." % STEP_NAMES.get(step, step)]
+    if step == "rollback_power_cycle":
+        lines.append("To carry on, run over SSH: sudo python3 %s rollback"
+                     % me)
+    else:
+        lines.append("To carry on, run over SSH: sudo python3 %s" % me)
+    if state.get("backup") and step != "rollback_power_cycle":
+        lines.append("To undo it: sudo python3 %s rollback" % me)
+    return lines
+
+
+def power_cycle_page(rollback):
+    what = "FLSun's firmware (rollback)" if rollback else "New firmware"
+    _screen.show(
+        "%s is on the mainboard's card" % what,
+        big=["Switch the printer OFF,", "wait 10 seconds,",
+             "switch it back ON."],
+        lines=["A restart isn't enough: the mainboard installs it only when "
+               "the power comes on. After that, this screen checks it."],
+        tone="action", hold=True, keep=True)
+
+
+def screen_finish(state, error=None):
+    """The page this run leaves on the screen when it ends, and the boot hook
+    that puts it back at the next start while the update isn't finished."""
+    step = state.get("step")
+    unfinished = step in UNFINISHED
+    screen_hook(unfinished)
+    if error:
+        _screen.show("Stopped: %s" % (_heading or SCREEN_TITLE),
+                     lines=[error] + (next_step_lines(state) if unfinished
+                                      else []),
+                     tone="error", hold=False, keep=True, log=True)
+    elif step == "power_cycle":
+        power_cycle_page(False)
+    elif step == "rollback_power_cycle":
+        power_cycle_page(True)
+    elif step == "done":
+        _screen.show("Mainboard update finished",
+                     lines=["The mainboard runs Klipper %s."
+                            % short_version(firmware_version()),
+                            "Keep the backup folder on your computer."],
+                     tone="ok", hold=False, keep=True, expires=60)
+    elif step == "check" and time.time() - state.get("rolled_back_at", 0) < 600:
+        _screen.show("Rolled back to the old mainboard firmware",
+                     lines=["The mainboard runs %s again." % mcu_version()],
+                     tone="ok", hold=False, keep=True, expires=60)
+    elif unfinished and _failed:
+        _screen.show("Not finished: %s" % ("a check failed" if len(_failed) == 1
+                                           else "%d checks failed"
+                                           % len(_failed)),
+                     lines=["Failed: %s" % f for f in _failed[:3]]
+                     + next_step_lines(state),
+                     tone="error", hold=False, keep=True)
+    elif unfinished:
+        _screen.show("Mainboard update not finished",
+                     lines=next_step_lines(state),
+                     tone="wait", hold=False, keep=True)
+    else:
+        _screen.clear()
+
+
+def boot_screen(state):
+    """At start-up (deltakit-screen-boot.service): puts an unfinished update
+    back on the touchscreen. After the power cycle it checks which firmware
+    the mainboard runs now, and moves on to the checks if it's the new one."""
+    step = state.get("step")
+    if step not in UNFINISHED:
+        screen_hook(False)
+        return
+    me = os.path.realpath(__file__)
+    if step == "power_cycle":
+        _screen.show("Checking the mainboard firmware",
+                     lines=["Waiting for Klipper to start (up to 5 minutes)."])
+        if not wait_ready(BOOT_WAIT):
+            restart_klipper()
+        target, current = firmware_version(), mcu_version()
+        if current == target:
+            state["step"] = "verify"
+            save_state(state)
+            _screen.show(
+                "New mainboard firmware installed: %s" % short_version(target),
+                lines=["To finish (checks, probe test, resonance test), run "
+                       "over SSH:", "sudo python3 %s" % me],
+                tone="wait", hold=False, keep=True)
+        elif current:
+            _screen.show(
+                "The new firmware didn't install",
+                big=["Switch the printer OFF,", "wait 10 seconds, ON again."],
+                lines=["The mainboard still runs %s. A restart isn't enough; "
+                       "if a real power cycle doesn't do it either, run "
+                       "sudo python3 %s over SSH." % (current, me)],
+                tone="action", hold=False, keep=True)
+        else:
+            _screen.show(
+                "Klipper isn't ready",
+                lines=["Can't tell which firmware the mainboard runs: %s"
+                       % " ".join(str(x) for x in klipper_state() if x),
+                       "Run sudo python3 %s over SSH." % me],
+                tone="error", hold=False, keep=True)
+        return
+    if step == "rollback_power_cycle":
+        _screen.show("Checking the mainboard firmware",
+                     lines=["Waiting for Klipper to start (up to 5 minutes)."])
+        # The first start on the old firmware stops with "MCU Protocol error"
+        # (the ADXL345 commands) after dropping adxl.cfg; a restart then works.
+        if not wait_ready(BOOT_WAIT):
+            restart_klipper()
+        current = mcu_version()
+        if current and current != firmware_version():
+            state.update(step="check", rolled_back_at=time.time())
+            save_state(state)
+            screen_hook(False)
+            _screen.show("Rolled back to the old mainboard firmware",
+                         lines=["The mainboard runs %s again." % current],
+                         tone="ok", hold=False, keep=True, expires=120)
+        else:
+            _screen.show(
+                "The old firmware didn't install",
+                big=["Switch the printer OFF,", "wait 10 seconds, ON again."],
+                lines=["The mainboard still reports %s." % current],
+                tone="action", hold=False, keep=True)
+        return
+    _screen.show("Mainboard update not finished", lines=next_step_lines(state),
+                 tone="wait", hold=False, keep=True)
 
 
 # --- State ---------------------------------------------------------------------------
@@ -380,9 +624,12 @@ def console_since(t0):
 
 def restart_klipper():
     """Klipper's RESTART, through Moonraker so it also works when Klipper
-    stopped with an error (as after the firmware changed)."""
+    stopped with an error (as after the firmware changed). FIRMWARE_RESTART
+    when the mainboard has shut down: a RESTART doesn't clear that."""
+    path = ("/printer/firmware_restart" if klipper_state()[0] == "shutdown"
+            else "/printer/restart")
     try:
-        api("/printer/restart", data=True)
+        api(path, data=True)
     except Exception as e:
         note("restart request: %s" % e)
     time.sleep(5)
@@ -418,8 +665,18 @@ class KlipperStopped:
 
 
 def run(cmd, cwd=None):
+    """Runs cmd with its output shown here and on the touchscreen; the flash
+    reader's "Read N of M bytes" lines move the screen's progress bar."""
     say("  $ %s" % " ".join(cmd))
-    return subprocess.call(cmd, cwd=cwd)
+    p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, universal_newlines=True)
+    for line in p.stdout:
+        line = line.rstrip("\n")
+        m = READ_PROGRESS.search(line)
+        if m:
+            _screen.progress(int(m.group(1)) / int(m.group(2)))
+        say(line)
+    return p.wait()
 
 
 def run_capture(cmd, cwd=None):
@@ -742,6 +999,9 @@ def step_t1_install(state):
     if not ask("Have you downloaded the backup files? Stage and install "
                "the firmware?"):
         return False
+    _screen.show(_heading, lines=[
+        "The flasher asks its own questions on the computer. Don't switch "
+        "the printer off until it has finished."], log=True)
     rc = subprocess.call([
         KLIPPY_PY, T1_FLASH_TOOL, "install",
         "--backup", backup,
@@ -1031,8 +1291,11 @@ STEP_FUNCS = {"check": step_check, "backup": step_backup,
 # --- Rollback ------------------------------------------------------------------------
 
 def rollback(state):
+    global _heading
     if os.geteuid() != 0:
         stop("Run it with sudo.")
+    _heading = "Rollback to the old mainboard firmware"
+    _screen.show(_heading)
     if (state.get("board_type") == T1_BOARD_TYPE
             or is_t1_no_bootloader_version(mcu_version())):
         backup = state.get("backup")
@@ -1094,10 +1357,32 @@ def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "next"
     if cmd == "status":
         return show_status(state)
-    if cmd == "rollback":
-        return rollback(state)
-    if cmd != "next":
+    if cmd not in ("next", "rollback", "screen"):
         sys.exit(__doc__)
+    open_screen()
+    if cmd == "screen":
+        return boot_screen(state)
+    error = None
+    try:
+        if cmd == "rollback":
+            rollback(state)
+        else:
+            run_steps(state)
+    except KeyboardInterrupt:
+        error = "Interrupted (Ctrl+C)."
+        raise
+    except SystemExit as e:
+        if e.code not in (None, 0):
+            error = _stop_message or "Stopped with an error."
+        raise
+    except Exception as e:
+        error = "Error: %s" % e
+        raise
+    finally:
+        screen_finish(load_state(), error)
+
+
+def run_steps(state):
     if state.get("step") not in STEP_FUNCS:
         state["step"] = "check"
     while True:

@@ -47,6 +47,40 @@ wait_ready() {
 
 need_root() { [ "$(id -u)" = 0 ] || { echo "Run with sudo."; exit 1; }; }
 
+# The status page on the touchscreen while Klipper switches (DeltaKit
+# Updater's screen_status.py; without it, the switch is the same).
+SCREEN_STATUS=$HOME_PI/deltakit-updater/screen_status.py
+screen_busy() {   # heading line
+    [ -f "$SCREEN_STATUS" ] || return 0
+    # --wait: the page is up before Klipper restarts and takes the CPU.
+    /usr/bin/python3 "$SCREEN_STATUS" show --title Klipper --pid $$ --wait 15 \
+        --heading "$1" --line "$2" >/dev/null 2>&1 || true
+}
+screen_end() {    # ok|error heading line
+    [ -f "$SCREEN_STATUS" ] || return 0
+    if [ "$1" = ok ]; then
+        /usr/bin/python3 "$SCREEN_STATUS" show --title Klipper --tone ok --no-hold \
+            --expires 10 --heading "$2" --line "$3" >/dev/null 2>&1 || true
+    else
+        /usr/bin/python3 "$SCREEN_STATUS" show --title Klipper --tone error --no-hold \
+            --heading "$2" --line "$3" >/dev/null 2>&1 || true
+    fi
+}
+
+# Restarts Klipper and waits for it, with the status page (screen_busy,
+# before anything changes) up meanwhile.
+restart_and_wait() {   # name
+    systemctl daemon-reload
+    systemctl restart klipper
+    echo "Switched to $1."
+    if wait_ready; then
+        screen_end ok "Switched to $1" "Klipper is ready."
+        return 0
+    fi
+    screen_end error "$1 isn't ready" "Klipper isn't ready after the switch: see klippy.log."
+    return 1
+}
+
 # The mainboard firmware upstream Klipper last saw; empty if it never recorded one.
 mcu_version() { cat "$MCU_VERSION_FILE" 2>/dev/null | tr -d '[:space:]'; }
 
@@ -101,6 +135,7 @@ upstream)
         [ -e "$f" ] || { echo "Missing $f; run install.sh first."; exit 1; }
     done
     refuse_if_printing
+    screen_busy "Switching to DeltaKit Klipper" "Klipper restarts; this takes about a minute."
     cat > "$ENV_UP" <<EOF
 KLIPPER_ARGS="$HOME_PI/klipper-upstream/klippy/klippy.py $HOME_PI/printer_data/config/printer_upstream.cfg -I $(klippy_pty) -l $LOG -a $(klippy_socket)"
 EOF
@@ -117,21 +152,16 @@ ExecStartPre=-/usr/bin/python3 $REPO_DIR/scripts/flsun_klipper_cfg.py includes
 ExecStart=
 ExecStart=$HOME_PI/klippy-env-upstream/bin/python \$KLIPPER_ARGS
 EOF
-    systemctl daemon-reload
-    systemctl restart klipper
-    echo "Switched to upstream Klipper."
-    wait_ready
+    restart_and_wait "DeltaKit Klipper"
     ;;
 stock)
     need_root
     [ "${2:-}" = --force ] || refuse_if_flashed
     refuse_if_printing
+    screen_busy "Switching to FLSun's stock Klipper" "Klipper restarts; this takes about a minute."
     rm -f "$DROPIN"
     rmdir "$DROPIN_DIR" 2>/dev/null
-    systemctl daemon-reload
-    systemctl restart klipper
-    echo "Switched to FLSun's stock Klipper."
-    wait_ready
+    restart_and_wait "FLSun's stock Klipper"
     ;;
 status)
     if [ -f "$DROPIN" ]; then echo "Set up: upstream Klipper"; else echo "Set up: FLSun's stock Klipper"; fi

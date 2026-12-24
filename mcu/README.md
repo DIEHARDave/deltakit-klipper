@@ -150,6 +150,18 @@ The script does one step and asks before the next. It remembers where it is: aft
 | 7. `PROBE_ACCURACY` | Runs `G28` and `PROBE_ACCURACY` and shows the results. Clear the bed and clean the nozzle first. The first run after the printer has been idle can read low, so run it again until it's steady (answer `n` to repeat). | |
 | 8. `MEASURING_RESONANCES` | Homes, measures with the ADXL345, saves the input shaper to `printer_upstream.cfg` and restarts Klipper. Shows the fitted shapers and the recommendation. | |
 
+### On the touchscreen
+
+With DeltaKit Updater on a T1 Pro or T1, the touchscreen shows where the update is, so whoever is at the printer can see it too ([the upgrade status page](https://github.com/DIEHARDave/deltakit-updater#the-upgrade-status-page-on-the-screen)):
+
+- **While a step runs**, the step, its progress (the backup has a progress bar) and the step's output, with "Don't switch the printer off". The printer's own screen is stopped until the step ends.
+- **While the script waits for your answer** over SSH, "Waiting for your answer on the computer" and the question. Tap the screen to get the printer's screen back meanwhile.
+- **After step 4**, "Switch the printer OFF, wait 10 seconds, switch it back ON", until you do.
+- **After the power cycle**, the screen checks the firmware the mainboard now reports by itself: "New mainboard firmware installed" (the update then carries on at step 6 when you run the script again), or that it didn't install.
+- **Until the update is finished or rolled back**, the page comes back at every start and says what's next. Tap the screen to use the printer meanwhile.
+
+The top of the page always says whether Klipper and the mainboard firmware are DeltaKit's or FLSun's stock ones. A rollback shows the same pages.
+
 ## Rolling back
 
 Any of these puts back the firmware the mainboard had before (FLSun's, normally):
