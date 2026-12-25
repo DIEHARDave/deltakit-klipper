@@ -101,6 +101,7 @@ After the power comes back, Mainsail and Fluidd ask whether to continue the prin
 - The print goes on from the last save, so up to about 13 seconds of it is printed again, and there may be a mark at that height. Before lowering the nozzle onto the part it primes 3 mm of filament.
 - The prompt shows the layer when the slicer reports layers (in Orca, `SET_PRINT_STATS_INFO CURRENT_LAYER={layer_num + 1}` in the **Layer change G-code** and `SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]` in the **Machine start G-code**), else only the height.
 - A checkpoint saved by an older DeltaKit Klipper (at a layer change) still resumes.
+- The question comes once Moonraker is connected to Klipper, which after a power cut can be a little after Klipper is ready. If Moonraker is restarted while the print is still waiting, it asks again. Mainsail opened later still shows the question.
 - If the bed cooled down long enough for the part to come loose, resuming won't help.
 - Moonraker's history shows the resumed part as a new job.
 

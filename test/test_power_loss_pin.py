@@ -101,6 +101,9 @@ class Gcode:
     def run_script_from_command(self, script):
         self.scripts.append(script)
 
+    def run_script(self, script):
+        self.scripts.append(script)
+
     def respond_info(self, msg):
         self.messages.append(msg)
 
@@ -113,10 +116,37 @@ class Buttons:
         self.registered.append((pins, callback))
 
 
+class ClientConnection:
+    def __init__(self, uid):
+        self.uid = uid
+        self.closed = False
+
+    def is_closed(self):
+        return self.closed
+
+
+class GCodeHelper:
+    """Upstream webhooks.py's: the G-code output subscribers."""
+    def __init__(self):
+        self.clients = {}
+
+    def _handle_subscribe_output(self, web_request):
+        pass
+
+    def subscribe(self, uid):
+        client = ClientConnection(uid)
+        self.clients[client] = {}
+        return client
+
+
 class Webhooks:
     def __init__(self, connected=True):
         self.connected = connected
         self.calls = []
+        self.gcode_helper = GCodeHelper()
+        self._endpoints = {
+            'gcode/subscribe_output':
+                self.gcode_helper._handle_subscribe_output}
 
     def call_remote_method(self, method, **kwargs):
         if not self.connected:
@@ -325,6 +355,106 @@ class PowerLossPin(unittest.TestCase):
         printer, module = self.start(power_loss_pin=None)
         self.assertEqual(printer.buttons.registered, [])
         self.assertIsNone(module.get_status(0)['power_loss_pin'])
+
+
+class Prompt(unittest.TestCase):
+    """The Mainsail/Fluidd prompt after a restart waits for a client
+    subscribed to the G-code output: after a power cut Klipper is often
+    ready before Moonraker."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.path = os.path.join(self.dir, 'plr.json')
+        # A print that was running: its checkpoint is on the disk
+        printer = Printer('printing')
+        module = plr.DeltakitPowerLoss(Config(printer, {'path': self.path}))
+        printer.handlers['klippy:ready']()
+        printer.reactor.advance(1.)
+        printer.reactor.advance(plr.WRITE_DELAY)
+        module.writer.flush()
+        module.writer.stop()
+
+    def restart(self, printer=None):
+        """Klipper starting after the power came back."""
+        printer = printer or Printer('standby')
+        module = plr.DeltakitPowerLoss(Config(printer, {'path': self.path}))
+        printer.handlers['klippy:ready']()
+        self.addCleanup(module.writer.stop)
+        return printer, module
+
+    def prompts(self, printer):
+        return printer.gcode.scripts.count(plr.PROMPT_MACRO)
+
+    def test_waits_for_moonraker(self):
+        printer, module = self.restart()
+        printer.reactor.advance(5.)
+        self.assertEqual(self.prompts(printer), 0)
+        printer.webhooks.gcode_helper.subscribe(1)
+        printer.reactor.advance(1.)
+        self.assertEqual(self.prompts(printer), 1)
+        printer.reactor.advance(plr.PROMPT_WAIT)
+        self.assertEqual(self.prompts(printer), 1)
+
+    def test_moonraker_already_there(self):
+        printer = Printer('standby')
+        printer.webhooks.gcode_helper.subscribe(1)
+        printer, module = self.restart(printer)
+        printer.reactor.advance(0.)
+        self.assertEqual(self.prompts(printer), 1)
+
+    def test_again_for_a_restarted_moonraker(self):
+        printer, module = self.restart()
+        old = printer.webhooks.gcode_helper.subscribe(1)
+        printer.reactor.advance(1.)
+        old.closed = True
+        printer.reactor.advance(1.)
+        printer.webhooks.gcode_helper.subscribe(2)
+        printer.reactor.advance(1.)
+        self.assertEqual(self.prompts(printer), 2)
+
+    def test_without_moonraker_after_a_while(self):
+        printer, module = self.restart()
+        printer.reactor.advance(plr.PROMPT_WAIT - 2.)
+        self.assertEqual(self.prompts(printer), 0)
+        printer.reactor.advance(3.)
+        self.assertEqual(self.prompts(printer), 1)
+        printer.reactor.advance(10.)
+        self.assertEqual(self.prompts(printer), 1)
+        # Moonraker turns up late: it gets the prompt too
+        printer.webhooks.gcode_helper.subscribe(1)
+        printer.reactor.advance(1.)
+        self.assertEqual(self.prompts(printer), 2)
+
+    def test_stops_once_discarded(self):
+        printer, module = self.restart()
+        module._clear()     # PLR_DISCARD
+        printer.webhooks.gcode_helper.subscribe(1)
+        printer.reactor.advance(plr.PROMPT_WAIT + 5.)
+        self.assertEqual(self.prompts(printer), 0)
+
+    def test_not_while_printing(self):
+        printer, module = self.restart(Printer('printing'))
+        printer.webhooks.gcode_helper.subscribe(1)
+        printer.reactor.advance(5.)
+        self.assertEqual(self.prompts(printer), 0)
+
+    def test_no_checkpoint_no_prompt(self):
+        os.remove(self.path)
+        printer, module = self.restart()
+        printer.webhooks.gcode_helper.subscribe(1)
+        printer.reactor.advance(plr.PROMPT_WAIT + 5.)
+        self.assertEqual(self.prompts(printer), 0)
+
+    def test_unknown_webhooks_falls_back_to_a_delay(self):
+        printer = Printer('standby')
+        printer.webhooks._endpoints = {}
+        printer, module = self.restart(printer)
+        printer.reactor.advance(plr.PROMPT_FALLBACK - 2.)
+        self.assertEqual(self.prompts(printer), 0)
+        printer.reactor.advance(3.)
+        printer.reactor.advance(plr.PROMPT_WAIT)
+        self.assertEqual(self.prompts(printer), 1)
 
 
 if __name__ == '__main__':

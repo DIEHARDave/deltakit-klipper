@@ -23,6 +23,12 @@
 #   - After a restart, printer.deltakit_power_loss.interrupted is True until
 #     the print is resumed (RESUME_INTERRUPTED, in power_loss.cfg) or
 #     discarded (PLR_DISCARD).
+#   - Mainsail and Fluidd ask about it with power_loss.cfg's PROMPT_MACRO.
+#     Its lines only reach a client subscribed to Klipper's G-code output,
+#     and after a power cut Klipper is often ready before Moonraker has
+#     subscribed. So the prompt is run when a subscriber turns up (again for
+#     a later one: Moonraker restarted), or after PROMPT_WAIT seconds without
+#     one.
 #
 # The print goes on from the last save: up to `interval` + WRITE_DELAY
 # seconds of it are printed again.
@@ -51,6 +57,13 @@ WRITE_DELAY = 3.
 # How long a power loss or klippy's exit waits for a write under way
 FLUSH_TIMEOUT = 2.
 TMC_EXTRUDER = ('tmc5160 extruder', 'tmc2209 extruder', 'tmc2208 extruder')
+# The Mainsail/Fluidd prompt (power_loss.cfg), and how long it waits for a
+# client to subscribe to the G-code output before it's run anyway
+PROMPT_MACRO = '_FLSUN_PLR_PROMPT'
+PROMPT_WAIT = 120.
+# When upstream webhooks.py's list of subscribers can't be found (a Klipper
+# that changed it), the prompt is run this long after Klipper is ready
+PROMPT_FALLBACK = 30.
 
 
 class StateWriter:
@@ -204,6 +217,9 @@ class DeltakitPowerLoss:
         self.last_pos = None
         self.last_state = None
         self.saved_at = None
+        self.prompt_since = None    # when the prompt started waiting
+        self.prompted = set()       # subscribers it was run for
+        self.prompt_run = False
         self.pin = config.get('power_loss_pin', None)
         self.pin_active = False
         self.pin_disabled = False
@@ -235,6 +251,9 @@ class DeltakitPowerLoss:
         self.toolhead = self.printer.lookup_object('toolhead')
         self.save_timer = self.reactor.register_timer(self._tick,
                                                       self.reactor.NOW)
+        if self.interrupted:
+            self.prompt_since = self.reactor.monotonic()
+            self.reactor.register_timer(self._prompt, self.reactor.NOW)
         if self.pin is not None:
             # The MCU reports the pin's state shortly after connecting.
             self.reactor.register_callback(self._check_polarity,
@@ -284,6 +303,45 @@ class DeltakitPowerLoss:
                                 "the host isn't shut down")
         self.printer.invoke_shutdown("Power loss detected (%s)" % (self.pin,))
         return self.reactor.NEVER
+
+    # --- the prompt -----------------------------------------------------------
+    def _subscribers(self):
+        """The clients subscribed to the G-code output (Moonraker), from
+        upstream webhooks.py's GCodeHelper; None when it can't be found."""
+        webhooks = self.printer.lookup_object('webhooks', None)
+        endpoint = getattr(webhooks, '_endpoints', {}).get(
+            'gcode/subscribe_output')
+        clients = getattr(getattr(endpoint, '__self__', None), 'clients', None)
+        if not isinstance(clients, dict):
+            return None
+        return set(getattr(c, 'uid', id(c)) for c in clients
+                   if not (hasattr(c, 'is_closed') and c.is_closed()))
+
+    def _prompt(self, eventtime):
+        if not (self.interrupted and self.state):
+            return self.reactor.NEVER       # resumed or discarded
+        if self.print_stats.get_status(eventtime)['state'] in ('printing',
+                                                                'paused'):
+            return eventtime + 1.
+        waited = eventtime - self.prompt_since
+        subscribers = self._subscribers()
+        if subscribers is None:
+            if waited < PROMPT_FALLBACK:
+                return eventtime + 1.
+            self._run_prompt()
+            return self.reactor.NEVER
+        new = subscribers - self.prompted
+        self.prompted |= subscribers
+        if new or (not self.prompt_run and waited >= PROMPT_WAIT):
+            self._run_prompt()
+        return eventtime + 1.
+
+    def _run_prompt(self):
+        self.prompt_run = True
+        try:
+            self.gcode.run_script(PROMPT_MACRO)
+        except Exception:
+            logging.exception("deltakit_power_loss: %s", PROMPT_MACRO)
 
     # --- the checkpoint file --------------------------------------------------
     def _load(self):
