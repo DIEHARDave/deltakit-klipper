@@ -263,6 +263,8 @@ def screen_finish(state, error=None):
     step = state.get("step")
     unfinished = step in UNFINISHED
     screen_hook(unfinished)
+    # Some of these pages say to switch the printer off.
+    os.sync()
     if error:
         _screen.show("Stopped: %s" % (_heading or SCREEN_TITLE),
                      lines=[error] + (next_step_lines(state) if unfinished
@@ -373,11 +375,30 @@ def load_state():
 
 
 def save_state(state):
+    """On the disk when this returns: the update goes on from it after the
+    power switch, which cuts the power at once."""
     tmp = STATE_FILE + ".tmp"
     with open(tmp, "w") as f:
         json.dump(state, f, indent=1)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, STATE_FILE)
     os.chown(STATE_FILE, *pi_ids())
+    fd = os.open(os.path.dirname(STATE_FILE) or ".", os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def ready_for_power_off():
+    """Before anything tells the user to switch the printer off: the boot
+    hook in place and everything this run wrote (the state, the backup, the
+    work files) on the disk. The power switch cuts the power at once; in the
+    kiln-sim simulator a power cycle a few seconds after step 4 left the
+    newly written boot hook empty."""
+    screen_hook(True)
+    os.sync()
 
 
 def pi_ids():
@@ -1122,6 +1143,7 @@ def step_flash(state):
     state["step"] = "power_cycle"
     state["flashed_at"] = time.time()
     save_state(state)
+    ready_for_power_off()
     say("\n\033[1mNow switch the printer OFF with its power switch, wait 10 "
         "seconds, and switch it\nback ON.\033[0m A reboot or restart isn't "
         "enough: the bootloader only flashes at power-on.\nGive it about 2 "
@@ -1368,6 +1390,7 @@ def rollback(state):
         stop("Writing the rollback image failed.")
     state["step"] = "rollback_power_cycle"
     save_state(state)
+    ready_for_power_off()
     say("\n\033[1mSwitch the printer OFF, wait 10 seconds, switch it ON\033[0m, "
         "then run:\n  sudo python3 %s rollback" % os.path.realpath(__file__))
 

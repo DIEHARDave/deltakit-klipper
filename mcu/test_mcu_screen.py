@@ -95,6 +95,31 @@ class ScreenTests(unittest.TestCase):
         self.assertEqual(self.module.hooks[mcu_update.SCREEN_HOOK][-1],
                          "screen")
 
+    def test_on_disk_before_anything_says_power_off(self):
+        """The power switch cuts the power at once: the hook and everything
+        written are synced before the page that asks for it (a new boot hook
+        came back empty in the simulator), and before step 4's own words."""
+        events = []
+        orig_add = self.module.add_boot_hook
+        self.module.add_boot_hook = lambda n, a: (events.append("hook"),
+                                                  orig_add(n, a))
+        orig_show = self.screen.show
+        self.screen.show = lambda h, **k: (events.append("page"), orig_show(h, **k))
+        with mock.patch.object(mcu_update.os, "sync",
+                               side_effect=lambda: events.append("sync")):
+            mcu_update.screen_finish({"step": "power_cycle"})
+            self.assertEqual(events, ["hook", "sync", "page"])
+            del events[:]
+            mcu_update.ready_for_power_off()
+            self.assertEqual(events, ["hook", "sync"])
+
+    def test_state_is_synced(self):
+        with mock.patch.object(mcu_update.os, "fsync",
+                               wraps=os.fsync) as fsync:
+            mcu_update.save_state({"step": "power_cycle"})
+        self.assertEqual(fsync.call_count, 2)  # the file and its directory
+        self.assertEqual(mcu_update.load_state()["step"], "power_cycle")
+
     def test_rollback_power_cycle_too(self):
         mcu_update.screen_finish({"step": "rollback_power_cycle"})
         self.assertIn("rollback", self.screen.last["heading"])
