@@ -195,6 +195,7 @@ The tools it uses, in `../tools/`:
 - `mcu_read_flash.py`: reads the mainboard's flash through Klipper's `debug_read`.
 - `t1_sd_card.py`: lists, reads and writes files on the mainboard's card, without converting them, with read-back checks. It refuses the `Robin_nano*.bin` names.
 - `t1_spi_flash.py`: upstream Klipper's `spi_flash` with the T1 Pro's board definition; this is what writes firmware.
+- `sim_transfer.py`: stand-ins for those three, used only in the kiln-sim simulator with its **Mainboard transfers** set to **Simulated**. There the simulator reads the emulated mainboard's flash and puts files on its card itself, in seconds instead of hours, so the update's steps, pages, power cycle and checks can be tried quickly. The bootloader still flashes from the card at the power cycle. The script finds the simulator through the device tree's `/chosen/kiln-sim,media`, which a printer doesn't have; on a printer it always uses the real tools.
 
 `../wheels/` has numpy for `SHAPER_CALIBRATE`. DeltaKit Klipper installs it automatically.
 

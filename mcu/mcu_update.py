@@ -686,9 +686,40 @@ def run_capture(cmd, cwd=None):
     return p.returncode, p.stdout
 
 
+_said_simulated = []
+
+
+def transfers_simulated():
+    """True only in the kiln-sim simulator with its mainboard transfers set to
+    Simulated (tools/sim_transfer.py); on a printer, at once False."""
+    spec = importlib.util.spec_from_file_location(
+        "sim_transfer", os.path.join(TOOLS, "sim_transfer.py"))
+    sim = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(sim)
+    except (OSError, SyntaxError):
+        return False
+    if not sim.simulated():
+        return False
+    if not _said_simulated:
+        _said_simulated.append(True)
+        note("Simulator: the mainboard's transfers are simulated. The simulator "
+             "reads its flash\n       and puts files on its card itself; "
+             "everything else runs as on a printer.")
+    return True
+
+
+def transfer_tool(tool, simulated_as):
+    """The command for a mainboard transfer tool: tools/<tool>, or in the
+    simulator with simulated transfers, sim_transfer.py <simulated_as>."""
+    if transfers_simulated():
+        return [KLIPPY_PY, os.path.join(TOOLS, "sim_transfer.py"), simulated_as]
+    return [KLIPPY_PY, os.path.join(TOOLS, tool)]
+
+
 def card(*args):
-    return run_capture([KLIPPY_PY, os.path.join(TOOLS, "t1_sd_card.py")]
-                       + list(args), cwd=KLIPPER_DIR)
+    return run_capture(transfer_tool("t1_sd_card.py", "card") + list(args),
+                       cwd=KLIPPER_DIR)
 
 
 def flash_image(image):
@@ -700,8 +731,8 @@ def flash_image(image):
     shutil.copyfile(image, work_bin)
     for old in glob.glob(os.path.join(WORK, "Robin_nano*.bin")):
         os.remove(old)
-    rc, out = run_capture([KLIPPY_PY, os.path.join(TOOLS, "t1_spi_flash.py"),
-                           mcu_device(), "flsun-t1-pro", work_bin], cwd=KLIPPER_DIR)
+    rc, out = run_capture(transfer_tool("t1_spi_flash.py", "spi-flash")
+                          + [mcu_device(), "flsun-t1-pro", work_bin], cwd=KLIPPER_DIR)
     chown_tree(WORK)
     return rc == 0 and "Firmware Upload Complete" in out
 
@@ -870,8 +901,7 @@ def step_backup(state):
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out = os.path.join(BACKUP_ROOT, stamp)
     os.makedirs(out)
-    read = [KLIPPY_PY, os.path.join(TOOLS, "mcu_read_flash.py"),
-            KLIPPER_DIR + "/klippy"]
+    read = transfer_tool("mcu_read_flash.py", "read-flash") + [KLIPPER_DIR + "/klippy"]
     full = os.path.join(out, "mcu_flash_full_512k.bin")
     with KlipperStopped():
         rcs = [run(read + [full, "0x08000000", "0x80000"]),
