@@ -39,7 +39,7 @@ FLSun changed about 900 lines of Klipper and added a closed-source library. Thes
 | Paused for a filament runout only if it lasted 1 second | Same 1-second check (`_FLSUN_RUNOUT`) |
 | `F106 S0/S1` chamber light | Same command, from `extras/deltakit_box_light.py` |
 | Loaded the `default` bed mesh at startup | Same |
-| Power loss recovery: saved the print at each layer change and offered to continue | Same, with a prompt in Mainsail and Fluidd ([below](#power-loss-recovery)) |
+| Power loss recovery: saved the print at each layer change and offered to continue | Saves every 10 seconds instead, and asks in Mainsail and Fluidd ([below](#power-loss-recovery)) |
 | `M205 X` set the square corner velocity | Same, as a macro |
 | Used the slicer's `ACCEL_TO_DECEL` | Upstream dropped it and ignores it, which made prints 15–30% slower. `SET_VELOCITY_LIMIT` turns it into the equivalent `MINIMUM_CRUISE_RATIO`. |
 | Looser heater checks for the extruder | Same values (`[verify_heater extruder]`) |
@@ -187,7 +187,7 @@ Calibration macros are FLSun's S1 names: `bed_level_1`, `bed_level_2`, `PID_HOTE
 On top of the [T1 list](#whats-different) (no ADXL345 on FLSun's mainboard firmware, no size calibration, no FLSun bed-mesh adjustments, the two firmware warnings):
 
 - **No self-adapting pressure advance** (`self_adaption_pressure_advance`). Its code is in FLSun's closed library; the fixed `pressure_advance` (0.015) stays.
-- **Power loss:** the S1's power supply signals a power loss on `PD3`. With FLSun's Klipper, that saved the print and lifted the nozzle as the power went. Here, [power loss recovery](#power-loss-recovery) still resumes from the start of the layer, as on the T1. `PD3` stops the print at once and shuts the core board down cleanly ([below](#power-loss-recovery)). The nozzle isn't lifted. Both bed zones' temperatures are saved and restored.
+- **Power loss:** the S1's power supply signals a power loss on `PD3`. With FLSun's Klipper, that saved the print and lifted the nozzle as the power went. Here, [power loss recovery](#power-loss-recovery) resumes from the last save (every 10 seconds), as on the T1. `PD3` stops the print at once and shuts the core board down cleanly ([below](#power-loss-recovery)). The nozzle isn't lifted. Both bed zones' temperatures are saved and restored.
 - **No pause when a hot bed drops:** FLSun's Klipper paused a print when a bed zone set to 100 °C or more fell below 90 °C. Klipper's own heater checks still stop a heater that can't keep its temperature.
 - **FLSun-only commands are gone:** `F104`, `F107`, `M105 S1`, `LOAD_FUNCTION_SWITCH`. The filament sensors are always on; `SET_FILAMENT_SENSOR` still switches them.
 - FLSun's screen-app features (AI print detection, structured-light calibration) aren't part of Klipper and weren't looked at.
@@ -241,7 +241,7 @@ The heater PIDs and the delta calibration come from FLSun's `printer.cfg`, as on
 - **The ADXL345 isn't set up.** On the V400 it sits on its own USB board, with that board's serial number in FLSun's `adxl345/adxl345.cfg`, so there's no shared file for it. To use it, copy its `[mcu adxl345Mcu]`, `[adxl345]` and `[resonance_tester]` sections into `printer_upstream.cfg`. Its board runs Klipper firmware too, and with upstream Klipper it may need current firmware. Your input shaper values keep working either way.
 - **Delta calibration saves everything.** FLSun's Klipper never saved `delta_radius` or the tower angles after `DELTA_CALIBRATE`. Upstream Klipper saves them all, as Klipper intends. FLSun's `M665 A B C` (add to the arm lengths) isn't available.
 - **`M205 X`** (square corner velocity) works, as a macro.
-- **[Power loss recovery](#power-loss-recovery)** is added, as on the T1. The V400 has no power-loss signal from its power supply, so it resumes from the start of the layer saved last.
+- **[Power loss recovery](#power-loss-recovery)** is added, as on the T1. The V400 has no power-loss signal from its power supply, so it resumes from the last save (every 10 seconds).
 - The two firmware warnings at every start are the same as on the T1.
 
 ### Going back to FLSun's Klipper
