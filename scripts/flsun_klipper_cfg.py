@@ -7,7 +7,9 @@
                                    the heater control and delta calibration from
                                    its main sections if that lacks them.
     flsun_klipper_cfg.py includes  Write flsun_klipper_includes.cfg: the [include]
-                                   lines of printer.cfg, where plugins add theirs,
+                                   lines of deltakit_plugin_includes.cfg, where
+                                   plugins add theirs, and of printer.cfg, where
+                                   they did before (and yours may be),
                                    with stock-only files swapped for upstream ones,
                                    plus the printer's ADXL345 config (adxl.cfg,
                                    s1_adxl.cfg) once the mainboard is flashed (the
@@ -41,6 +43,10 @@ CONFIG_DIR = os.environ.get("FLSUN_KLIPPER_CONFIG_DIR",
 STOCK_CFG = os.path.join(CONFIG_DIR, "printer.cfg")
 UPSTREAM_CFG = os.path.join(CONFIG_DIR, "printer_upstream.cfg")
 INCLUDES_CFG = os.path.join(CONFIG_DIR, "flsun_klipper_includes.cfg")
+# The [include] lines of plugins, which used to be in printer.cfg. The DeltaKit
+# Updater makes this file, once it finds its name in this script, and moves
+# them; the plugins' installers use it where it exists.
+PLUGIN_INCLUDES_CFG = os.path.join(CONFIG_DIR, "deltakit_plugin_includes.cfg")
 # The mainboard firmware upstream Klipper last saw (extras/deltakit_mcu_version.py).
 # Anything but FLSun's own gets adxl.cfg, which FLSun's firmware can't run.
 MCU_VERSION_FILE = os.environ.get(
@@ -145,8 +151,9 @@ HEADER = """\
 #
 # The hardware and FLSun's macros come from flsun_klipper/{cfg}, which is
 # updated with deltakit-klipper. Add your own changes below it. The [include] lines
-# that plugins add to printer.cfg are copied into flsun_klipper_includes.cfg
-# each time Klipper starts, so you don't need to repeat them here.
+# of plugins (deltakit_plugin_includes.cfg) and of printer.cfg are copied into
+# flsun_klipper_includes.cfg each time Klipper starts, so you don't need to
+# repeat them here.
 #
 # Made from printer.cfg on {date}: [probe] and the calibration below.
 
@@ -533,32 +540,56 @@ def cmd_numpy():
               "architecture. See wheels/build_numpy.sh and tools/build-prebuilt.sh.")
 
 
+def included_names(path):
+    """The names in the [include] lines of a config file."""
+    if not os.path.exists(path):
+        return []
+    config, _saved = split_saved(read(path))
+    return [m.group(1) for m in map(INCLUDE_RE.match, config.split("\n")) if m]
+
+
+def include_lines(name, plugin=False):
+    """The [include] lines upstream Klipper gets for one [include name].
+
+    A plugin's file that is gone is left out: an uninstaller from before
+    deltakit_plugin_includes.cfg only cleans printer.cfg, and Klipper doesn't
+    start with an include of a missing file."""
+    if not any(c in name for c in "*?["):
+        names = [name]
+        gone = False
+    else:
+        # Klipper expands wildcards from the including file's folder.
+        names = sorted(os.path.relpath(f, CONFIG_DIR).replace(os.sep, "/")
+                       for f in glob.glob(os.path.join(CONFIG_DIR, name)))
+        # A link to a deleted plugin still matches a wildcard.
+        gone = plugin and not all(os.path.exists(os.path.join(CONFIG_DIR, n))
+                                  for n in names)
+        if not gone and not any(n in REPLACE for n in names):
+            return ["[include %s]" % name]
+    lines = []
+    for n in names:
+        if plugin and not os.path.exists(os.path.join(CONFIG_DIR, n)):
+            print("%s includes %s, which is gone; left out"
+                  % (os.path.basename(PLUGIN_INCLUDES_CFG), n))
+        elif n not in REPLACE:
+            lines.append("[include %s]" % n)
+        elif REPLACE[n]:
+            lines.append("[include %s]  # instead of %s" % (REPLACE[n], n))
+    return lines
+
+
 def cmd_includes():
     fix_calibration()
     sync_shaper()
     lines = []
-    if os.path.exists(STOCK_CFG):
-        config, _saved = split_saved(read(STOCK_CFG))
-        for line in config.split("\n"):
-            m = INCLUDE_RE.match(line)
-            if not m:
-                continue
-            name = m.group(1)
-            if not any(c in name for c in "*?["):
-                names = [name]
-            else:
-                # Klipper expands wildcards from the including file's folder.
-                names = sorted(os.path.relpath(f, CONFIG_DIR).replace(os.sep, "/")
-                               for f in glob.glob(os.path.join(CONFIG_DIR, name)))
-                if not any(n in REPLACE for n in names):
-                    lines.append("[include %s]" % name)
-                    continue
-            for n in names:
-                if n in REPLACE:
-                    if REPLACE[n]:
-                        lines.append("[include %s]  # instead of %s" % (REPLACE[n], n))
-                else:
-                    lines.append("[include %s]" % n)
+    # Plugins first, so that a file of the owner's in printer.cfg wins. A line
+    # in both files (an older installer, or a move cut short) counts once.
+    seen = set()
+    for path in (PLUGIN_INCLUDES_CFG, STOCK_CFG):
+        for name in included_names(path):
+            if name not in seen:
+                seen.add(name)
+                lines += include_lines(name, path == PLUGIN_INCLUDES_CFG)
     mcu_version = flashed_mcu_version()
     if mcu_version:
         adxl = MODELS[printer_model()[0]][2]
@@ -567,7 +598,8 @@ def cmd_includes():
         # SHAPER_CALIBRATE needs numpy; an update may come without install.sh.
         cmd_numpy()
     text = ("# Written by deltakit-klipper each time upstream Klipper starts: the [include]\n"
-            "# lines of printer.cfg. Don't edit; changes are overwritten.\n\n"
+            "# lines of deltakit_plugin_includes.cfg and printer.cfg. Don't edit; changes\n"
+            "# are overwritten.\n\n"
             + "\n".join(lines) + "\n")
     try:
         if read(INCLUDES_CFG) == text:
