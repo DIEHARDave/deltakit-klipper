@@ -12,8 +12,10 @@
                                    they did before (and yours may be),
                                    with stock-only files swapped for upstream ones,
                                    plus the printer's ADXL345 config (adxl.cfg,
-                                   s1_adxl.cfg) once the mainboard is flashed (the
-                                   V400's ADXL345 is on its own board: none).
+                                   s1_adxl.cfg) once the mainboard is flashed. The
+                                   V400's ADXL345 is on its own USB board: its
+                                   config once that board runs DeltaKit's
+                                   firmware (mcu/adxl_flash.py).
                                    Also links the modules (as extras does) and adds
                                    what create would have to a printer_upstream.cfg
                                    that lacks it, and a new input shaper
@@ -34,6 +36,7 @@ Standard library only, and Python 3.7, so FLSun's system Python can run it.
 """
 
 import glob
+import json
 import os
 import re
 import subprocess
@@ -170,6 +173,16 @@ HEADER = """\
 V400_MCU_PORT = "/dev/serial/by-path/platform-5200000.ehci1-controller-usb-0:1.4:1.0-port0"
 V400_USB_PORTS = "/dev/serial/by-path/platform-5200000.ehci1-controller-usb-*-port0"
 SYS_TTY = "/sys/class/tty"
+# The V400's accelerometer board (mcu/adxl_flash.py): its state at the last
+# start, for the prompt (extras/deltakit_adxl.py), and how long asking it
+# may take (a board that doesn't answer would hold the start for 90 s)
+ADXL_TOOL = os.path.join(REPO_DIR, "mcu", "adxl_flash.py")
+ADXL_STATE = os.environ.get(
+    "DELTAKIT_ADXL_STATE",
+    os.path.join(os.path.dirname(CONFIG_DIR), "deltakit_adxl.json"))
+ADXL_TIMEOUT = 20
+ADXL_MARK = "# The accelerometer's USB board"
+ADXL_SECTION_RE = re.compile(r"^\[adxl345[\] ]", re.M | re.I)
 MCU_USB_ID = "1a86:7523"   # CH340, which PN532 tag readers have too
 MCU_WAIT = 5               # seconds for USB to come up after a boot
 MCU_PORT_RE = re.compile(r"^\[mcu\]\nserial: (\S+)$", re.M)
@@ -689,6 +702,66 @@ def find_mcu_port():
     return None if port == V400_MCU_PORT else port
 
 
+def own_adxl():
+    """printer_upstream.cfg or printer.cfg (FLSun's, whose [include]s
+    are copied) with its own [adxl345], or None."""
+    for path in (UPSTREAM_CFG, STOCK_CFG):
+        try:
+            if ADXL_SECTION_RE.search(split_saved(read(path))[0]):
+                return path
+        except OSError:
+            pass
+    return None
+
+
+def adxl_status():
+    """mcu/adxl_flash.py status, as a dict."""
+    try:
+        out = subprocess.run([KLIPPY_PYTHON, ADXL_TOOL, "status", "--json"],
+                             stdout=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                             timeout=ADXL_TIMEOUT).stdout.decode()
+        return json.loads(out.strip().splitlines()[-1])
+    except subprocess.TimeoutExpired:
+        return {"present": True, "state": "unknown",
+                "error": "no answer in %d s" % ADXL_TIMEOUT}
+    except (OSError, ValueError, IndexError) as e:
+        return {"present": False, "state": "unknown", "error": str(e)}
+
+
+def adxl_lines():
+    """The V400 accelerometer board's config while it runs DeltaKit's
+    firmware, else none; saves its state for the prompt."""
+    st = adxl_status()
+    if st.get("state") == "held":
+        # Klipper is connected to it (includes run from inside Klipper):
+        # it is the board of the config written before
+        try:
+            written = ADXL_MARK in read(INCLUDES_CFG)
+        except OSError:
+            written = False
+        st["state"] = "current" if written else "unknown"
+    try:
+        write(ADXL_STATE, json.dumps(st) + "\n")
+    except OSError as e:
+        print("Couldn't save %s: %s" % (ADXL_STATE, e))
+    own = own_adxl()
+    if own:
+        if st.get("present"):
+            print("%s has its own [adxl345]; the board's config is left out"
+                  % own)
+        return []
+    if st.get("state") != "current" or not st.get("device"):
+        if st.get("present"):
+            print("Accelerometer board: %s (%s); DELTAKIT_ADXL puts DeltaKit's "
+                  "firmware on it" % (st.get("version"), st.get("state")))
+        return []
+    return ["", ADXL_MARK + ", on DeltaKit's firmware (mcu/adxl_flash.py).",
+            "[mcu adxl]", "serial: " + st["device"], "",
+            "[adxl345]", "cs_pin: adxl:PA4", "spi_bus: spi1", "",
+            "[resonance_tester]", "accel_chip: adxl345",
+            "probe_points: 0, 0, 20"]
+
+
 def cmd_includes():
     fix_calibration()
     sync_shaper()
@@ -713,6 +786,7 @@ def cmd_includes():
         if port:
             lines += ["", "# The USB port the mainboard is plugged into.",
                       "[mcu]", "serial: " + port]
+        lines += adxl_lines()
     text = ("# Written by deltakit-klipper each time upstream Klipper starts: the [include]\n"
             "# lines of deltakit_plugin_includes.cfg and printer.cfg. Don't edit; changes\n"
             "# are overwritten.\n\n"

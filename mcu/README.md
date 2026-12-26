@@ -96,6 +96,34 @@ protection is off on the regular T1, so an ST-Link can write the backup back).
 4 KB of flash, so page 0 couldn't be rewritten. `mcu_update.py` checks the same
 right after the backup.
 
+## The V400's accelerometer board
+
+The V400's ADXL345 isn't on the mainboard. It sits on a small USB board of its own, which runs Klipper too: FLSun's `v0.10.0-455-ge002f0cf`. Upstream Klipper needs the same version on every MCU, so it can't use that board until it runs the same Klipper. `adxl_flash.py` puts DeltaKit's firmware (`adxl/klipper.bin`, `v0.14.0-0-gc9559fa04`) on it over the board's own USB cable.
+
+**Tested on a real V400** with Kiln OS's copy of the same procedure (2026-12-26): from FLSun's firmware, back to it, and again. This script's update from another firmware and back was run on the same board; `ACCELEROMETER_QUERY` answered after each. The run from FLSun's firmware inside DeltaKit itself (the prompt, the restart) hasn't been tried on a V400 yet; `test/test_adxl.py` runs it against a simulated board.
+
+**How you use it:** while the board runs FLSun's firmware, a prompt in Mainsail, Fluidd and HelixScreen offers **Flash** or **Keep stock** at each start (after the power-loss question, if there is one). Flash takes about a minute with the console showing each step; Klipper keeps running meanwhile and restarts at the end with the board set up. Keep stops the prompt until DeltaKit ships another firmware for the board. The `DELTAKIT_ADXL` macro shows the prompt again, or **Check** when no board was plugged in at start. Over SSH:
+
+```sh
+~/klippy-env-upstream/bin/python ~/deltakit-klipper/mcu/adxl_flash.py status
+~/klippy-env-upstream/bin/python ~/deltakit-klipper/mcu/adxl_flash.py flash
+sudo systemctl restart klipper
+```
+
+At each start of the klipper service, `flsun_klipper_cfg.py includes` asks the board which firmware it runs. On DeltaKit's it adds the board's `[mcu adxl]` (by its `/dev/serial/by-id` name), `[adxl345]` (cs `adxl:PA4`, `spi1`) and `[resonance_tester]` (probe point 0, 0, 20) to `flsun_klipper_includes.cfg`. On FLSun's, or unplugged, it adds nothing, so Klipper always starts. Your own `[adxl345]` in `printer_upstream.cfg` turns that off.
+
+**How the flash works.** The board is a GD32-type STM32F103 clone (Cortex-M4, 128 KB flash, 32 KB RAM), 8 MHz crystal, USB on PA11/PA12, with read protection on and no bootloader: FLSun's firmware starts at `0x08000000` and ends below `0x6000`. Read protection write-locks the first 4 KB, so page 0 can't change, but FLSun's reset handler there only sets the stack and jumps to `0x08001538`, which can be written. Through Klipper's `debug_read`/`debug_write`, while FLSun's firmware runs:
+
+1. It reads the whole 128 KB into `mcu_backup/adxl-<chip ID>/` in the config folder (about 30 s), with `info.json` and its SHA-256. Download it from Mainsail or Fluidd and keep it off the printer too.
+2. It writes the firmware at `0x08007000` and reads it back.
+3. It loads `adxl/ramflash.bin` into RAM the firmware doesn't use (`0x20005000`–`0x20008000`) and points VTOR at a vector table there. At the next interrupt that code erases page 2, writes the 16-byte `adxl/shim.bin` (stack and jump to `0x08007000`) at `0x08001538`, and resets the board. If the erase is refused, it writes nothing and FLSun's firmware starts again.
+
+The board comes back under the same `/dev/serial/by-id` name. Only a power cut during step 3 (milliseconds) would leave it unable to start; an ST-Link on its SWD pads would then be needed (removing read protection erases the chip; then write the backup, or the firmware and the shim). A newer DeltaKit firmware later is written at `0x08013800` while the old one runs and copied over (about 2 s). A board Kiln OS flashed is updated the same way; its backup of FLSun's firmware stays on Kiln OS's card.
+
+**Back to FLSun's firmware:** stop Klipper (`sudo systemctl stop klipper`), run `adxl_flash.py rollback` (it asks `ROLL BACK ADXL`), then start Klipper. It writes FLSun's pages back from the backup and page 2 with the RAM flasher.
+
+`adxl/` holds `klipper.bin`, `klipper.dict` and `klipper.config` (Klipper v0.14.0 built with that config and Arm GNU Toolchain 13.2.rel1, as the mainboard's), `ramflash.S`/`.bin` (the regular T1's RAM flasher at `0x20005200`, stopping before it programs over a page it couldn't erase), `shim.S`/`.bin` (at `0x08001538`) and `SHA256SUMS`, which the script checks first.
+
 ## The S1 and S1 Pro (not tried yet)
 
 **EXPERIMENTAL.** Nobody has run this on an S1 or S1 Pro yet. If you run into
@@ -184,6 +212,7 @@ After rolling back, `switch_klipper.sh stock` works again; it refuses while the 
 |---|---|
 | `mcu_update.py` | The guided update and rollback. Python 3.7, standard library only. |
 | `t1_flash.py` | Backup, no-bootloader install, and rollback for a regular T1. |
+| `adxl_flash.py` | The V400 accelerometer board's firmware, in place over its USB cable ([above](#the-v400s-accelerometer-board)). `adxl/` has its firmware, RAM flasher and jump shim. |
 | `firmware/klipper.bin` | Klipper `v0.14.0-0-gc9559fa04` (the v0.14.0 release, the same Klipper DeltaKit Klipper installs) for the T1 Pro mainboard, plain, **not** converted for the bootloader. |
 | `firmware/klipper.dict` | Its command dictionary. |
 | `firmware/klipper.config` | The `make menuconfig` settings it was built with. |

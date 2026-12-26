@@ -34,6 +34,9 @@ class Model(unittest.TestCase):
         os.environ["FLSUN_KLIPPER_CONFIG_DIR"] = self.dir
         os.environ["FLSUN_KLIPPER_MCU_VERSION_FILE"] = os.path.join(self.dir, "mcu_version")
         os.environ["FLSUN_KLIPPER_STOCK_SHAPER_FILE"] = os.path.join(self.dir, "shaper")
+        # The V400's accelerometer board: none plugged in, state kept here
+        os.environ["DELTAKIT_ADXL_GLOB"] = os.path.join(self.dir, "no-adxl-*")
+        os.environ["DELTAKIT_ADXL_STATE"] = os.path.join(self.dir, "adxl.json")
         self.product = os.path.join(self.dir, "product.ini")
         os.environ["FLSUN_KLIPPER_PRODUCT_INI"] = self.product
         self.cfg = load("cfg", os.path.join(REPO, "scripts", "flsun_klipper_cfg.py"))

@@ -19,3 +19,4 @@ led_off
 logo_off
 logo_on
 TURN_OFF_HEATERS
+DELTAKIT_ADXL
