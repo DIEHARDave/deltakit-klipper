@@ -239,6 +239,7 @@ The heater PIDs and the delta calibration come from FLSun's `printer.cfg`, as on
 
 ### What's different on the V400
 
+- **The mainboard can be in any of the Speeder Pad's USB ports.** FLSun's Klipper only looks in one. DeltaKit Klipper looks for it each time the klipper service starts, and tells it apart from a tag reader with the same USB chip. After moving the cable, restart the klipper service or the pad; `FIRMWARE_RESTART` isn't enough.
 - **The ADXL345 isn't set up.** On the V400 it sits on its own USB board, with that board's serial number in FLSun's `adxl345/adxl345.cfg`, so there's no shared file for it. To use it, copy its `[mcu adxl345Mcu]`, `[adxl345]` and `[resonance_tester]` sections into `printer_upstream.cfg`. Its board runs Klipper firmware too, and with upstream Klipper it may need current firmware. Your input shaper values keep working either way.
 - **Delta calibration saves everything.** FLSun's Klipper never saved `delta_radius` or the tower angles after `DELTA_CALIBRATE`. Upstream Klipper saves them all, as Klipper intends. FLSun's `M665 A B C` (add to the arm lengths) isn't available.
 - **`M205 X`** (square corner velocity) works, as a macro.

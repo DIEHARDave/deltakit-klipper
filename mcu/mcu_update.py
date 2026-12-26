@@ -531,8 +531,12 @@ def model_of(state):
 
 def mcu_device():
     """The MCU's serial port: the model's stable mainboard by-path when that
-    node is present, else the (non-unique) by-id as a fallback."""
-    bypath = MCU_BYPATH.get(printer_model()[0])
+    node is present, else the (non-unique) by-id as a fallback. On the V400
+    the port may be another one, found at Klipper's last start."""
+    model = printer_model()[0]
+    bypath = MCU_BYPATH.get(model)
+    if model == "v400":
+        bypath = cfg_module().written_mcu_port() or bypath
     if bypath and os.path.exists(bypath):
         return bypath
     return DEVICE_BYID

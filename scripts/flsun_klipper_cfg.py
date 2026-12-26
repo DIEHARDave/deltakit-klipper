@@ -17,8 +17,10 @@
                                    Also links the modules (as extras does) and adds
                                    what create would have to a printer_upstream.cfg
                                    that lacks it, and a new input shaper
-                                   calibration from printer.cfg. Runs before
-                                   every start of upstream Klipper.
+                                   calibration from printer.cfg. On the V400
+                                   it also finds the USB port the mainboard is
+                                   plugged into. Runs before every start of
+                                   upstream Klipper.
     flsun_klipper_cfg.py extras    Link this repo's extras/*.py into upstream
                                    Klipper's klippy/extras, hidden from git.
     flsun_klipper_cfg.py numpy     Install wheels/numpy-*.whl into upstream
@@ -160,6 +162,54 @@ HEADER = """\
 [include flsun_klipper/{cfg}]
 [include flsun_klipper_includes.cfg]
 
+"""
+
+
+# The V400's mainboard plugs into one of the Speeder Pad's USB ports. FLSun's
+# printer.cfg and v400.cfg name one of them, but any may be used.
+V400_MCU_PORT = "/dev/serial/by-path/platform-5200000.ehci1-controller-usb-0:1.4:1.0-port0"
+V400_USB_PORTS = "/dev/serial/by-path/platform-5200000.ehci1-controller-usb-*-port0"
+SYS_TTY = "/sys/class/tty"
+MCU_USB_ID = "1a86:7523"   # CH340, which PN532 tag readers have too
+MCU_WAIT = 5               # seconds for USB to come up after a boot
+MCU_PORT_RE = re.compile(r"^\[mcu\]\nserial: (\S+)$", re.M)
+# Prints the first port where Klipper's firmware answers. Run by upstream
+# Klipper's Python, which has pyserial. It sends an identify request; the
+# firmware answers it, or, if it expects another sequence number, says so.
+# Either is a message block with a valid checksum.
+PROBE = r"""
+import sys, time, serial
+def crc(data):
+    c = 0xffff
+    for d in data:
+        d ^= c & 0xff
+        d ^= (d & 0x0f) << 4
+        c = ((d << 8) | (c >> 8)) ^ (d >> 4) ^ (d << 3)
+    return bytes([c >> 8 & 0xff, c & 0xff])
+def answers(buf):
+    for i in range(len(buf)):
+        n = buf[i]
+        block = buf[i:i + n]
+        if (5 <= n <= 64 and len(block) == n and block[1] & 0xf0 == 0x10
+                and block[-1] == 0x7e and block[-3:-1] == crc(block[:-3])
+                and (n == 5 or block[2] == 0)):   # not our request echoed
+            return True
+    return False
+ask = bytes([8, 0x10, 1, 0, 40])
+ask = b"\x7e" + ask + crc(ask) + b"\x7e"
+for port in sys.argv[1:]:
+    try:
+        with serial.Serial(port, 250000, timeout=0.1, exclusive=True) as s:
+            for _ in range(3):
+                s.write(ask)
+                buf, end = b"", time.time() + 0.5
+                while time.time() < end:
+                    buf += s.read(64)
+                    if answers(buf):
+                        print(port)
+                        sys.exit(0)
+    except (OSError, ValueError) as e:
+        sys.stderr.write("%s: %s\n" % (port, e))
 """
 
 
@@ -578,6 +628,67 @@ def include_lines(name, plugin=False):
     return lines
 
 
+def ch340_ports():
+    """The Speeder Pad's USB ports with a CH340 in them, v400.cfg's first."""
+    ports, seen = [], set()
+    for path in sorted(glob.glob(V400_USB_PORTS),
+                       key=lambda p: (p != V400_MCU_PORT, p)):
+        tty = os.path.realpath(path)
+        # .../1-1.3 (the USB device)/1-1.3:1.0 (its interface)/ttyUSB0
+        usb = os.path.join(os.path.realpath(os.path.join(
+            SYS_TTY, os.path.basename(tty), "device")), "..", "..")
+        try:
+            usb_id = ":".join(read(os.path.join(usb, n)).strip()
+                              for n in ("idVendor", "idProduct"))
+        except OSError:
+            continue
+        if usb_id == MCU_USB_ID and tty not in seen:
+            seen.add(tty)
+            ports.append(path)
+    return ports
+
+
+def probe_ports(ports):
+    """The first port where Klipper's firmware answers, or None."""
+    try:
+        out = subprocess.run([KLIPPY_PYTHON, "-c", PROBE] + ports, timeout=15,
+                             stdout=subprocess.PIPE).stdout.decode().split()
+    except (OSError, subprocess.SubprocessError) as e:
+        print("Couldn't ask which USB port is the mainboard's: %s" % e)
+        return None
+    return out[0] if out else None
+
+
+def written_mcu_port():
+    """The mainboard's port in flsun_klipper_includes.cfg, or None where it is
+    the one in v400.cfg."""
+    try:
+        m = MCU_PORT_RE.search(read(INCLUDES_CFG))
+    except OSError:
+        return None
+    return m.group(1) if m else None
+
+
+def find_mcu_port():
+    """The port of the V400's mainboard, or None for the one in v400.cfg."""
+    if os.environ.get("DELTAKIT_KEEP_MCU_PORT"):
+        return written_mcu_port()   # Klipper is running and has the port open
+    ports = ch340_ports()
+    end = time.time() + MCU_WAIT
+    while not ports and time.time() < end:
+        time.sleep(0.5)
+        ports = ch340_ports()
+    if not ports:
+        return written_mcu_port()
+    if len(ports) == 1:
+        port = ports[0]
+    else:
+        # A tag reader has the same chip: ask which one runs Klipper's firmware.
+        known = written_mcu_port()
+        port = probe_ports(ports) or (known if known in ports else ports[0])
+    return None if port == V400_MCU_PORT else port
+
+
 def cmd_includes():
     fix_calibration()
     sync_shaper()
@@ -597,6 +708,11 @@ def cmd_includes():
             lines.append(ADXL_INCLUDE % (adxl, mcu_version))
         # SHAPER_CALIBRATE needs numpy; an update may come without install.sh.
         cmd_numpy()
+    if printer_model()[0] == "v400":
+        port = find_mcu_port()
+        if port:
+            lines += ["", "# The USB port the mainboard is plugged into.",
+                      "[mcu]", "serial: " + port]
     text = ("# Written by deltakit-klipper each time upstream Klipper starts: the [include]\n"
             "# lines of deltakit_plugin_includes.cfg and printer.cfg. Don't edit; changes\n"
             "# are overwritten.\n\n"

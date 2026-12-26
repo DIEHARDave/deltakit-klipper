@@ -64,7 +64,8 @@ class DeltakitMcuVersion:
             return
         try:
             subprocess.run([sys.executable, CFG_SCRIPT, 'includes'],
-                           check=True, timeout=60)
+                           check=True, timeout=60,
+                           env=dict(os.environ, DELTAKIT_KEEP_MCU_PORT='1'))
         except (OSError, subprocess.SubprocessError) as e:
             logging.warning("deltakit_mcu_version: %s includes failed: %s",
                             CFG_SCRIPT, e)
