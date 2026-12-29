@@ -789,6 +789,11 @@ def step_check(state):
     problems = 0
     if os.geteuid() != 0:
         stop("Run it with sudo: sudo python3 %s" % os.path.realpath(__file__))
+    try:
+        cfg_module().refuse_unsupported()
+    except SystemExit as e:
+        stop("%s. Its mainboard may have another chip: this firmware must not go "
+             "on it." % e)
     model, source = printer_model()
     state["model"] = model
     ok("printer: %s (%s, from %s)" % (board_label(state, False).replace(

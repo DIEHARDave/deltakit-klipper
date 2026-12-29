@@ -18,6 +18,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T1_CFG = os.path.join(REPO, "test", "printer.cfg")
 S1_CFG = os.path.join(REPO, "test", "s1", "printer.cfg")
 V400_CFG = os.path.join(REPO, "test", "v400", "printer.cfg")
+SR_CFG = os.path.join(REPO, "test", "sr", "printer.cfg")
 
 
 def load(name, path):
@@ -85,9 +86,8 @@ class Model(unittest.TestCase):
         self.assertEqual(self.cfg.printer_model(), ("v400", self.cfg.STOCK_CFG))
 
     def test_v400_not_super_racer(self):
-        # FLSun's Super Racer printer.cfg (also a Speeder Pad): no [tmc2209]
-        # sections, print_radius 132. With TMC2209s added but the SR's radius
-        # it still isn't a V400.
+        # FLSun's Super Racer (also a Speeder Pad) has TMC2209s and a
+        # print_radius of 132, so the radius tells it from a V400.
         with open(V400_CFG, encoding="utf-8") as f:
             text = f.read()
         sr = text.replace("print_radius: 152", "print_radius: 132")
@@ -98,6 +98,32 @@ class Model(unittest.TestCase):
         with open(self.cfg.STOCK_CFG, "w", encoding="utf-8") as f:
             f.write(no_tmc)
         self.assertEqual(self.model(), "t1_pro")
+
+    def test_super_racer_refused(self):
+        self.stock(SR_CFG)
+        with self.assertRaises(SystemExit) as e:
+            self.cfg.cmd_create()
+        self.assertIn("Super Racer", str(e.exception))
+        self.assertFalse(os.path.exists(self.cfg.UPSTREAM_CFG))
+        with mock.patch.dict(os.environ, FLSUN_KLIPPER_MODEL="v400"):
+            self.cfg.refuse_unsupported()
+        with open(self.cfg.UPSTREAM_CFG, "w") as f:
+            f.write("[include flsun_klipper/v400.cfg]\n")
+        self.cfg.refuse_unsupported()
+
+    def test_speeder_pad_without_tmc_refused(self):
+        pad = os.path.join(self.dir, "klipper_config", "printer_1")
+        os.makedirs(pad)
+        self.stock(T1_CFG)
+        config = self.cfg.split_saved(self.cfg.read(self.cfg.STOCK_CFG))[0]
+        self.assertFalse(self.cfg.unsupported(config))
+        with mock.patch.object(self.cfg, "CONFIG_DIR", pad):
+            self.assertTrue(self.cfg.unsupported(config))
+
+    def test_supported_not_refused(self):
+        for path in (T1_CFG, S1_CFG, V400_CFG):
+            self.stock(path)
+            self.cfg.refuse_unsupported()
 
     def test_printer_upstream_cfg_wins(self):
         self.stock(S1_CFG)

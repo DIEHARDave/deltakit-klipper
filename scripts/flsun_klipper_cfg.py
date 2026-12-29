@@ -356,7 +356,7 @@ def write(path, text):
 def is_v400(config):
     """FLSun's V400 printer.cfg: TMC2209 drivers (the T1s have TMC5160, the S1s
     none on the towers) and a 152 mm print radius. The Super Racer, which also
-    runs on a Speeder Pad, has no [tmc2209] sections and a 132 mm radius."""
+    runs on a Speeder Pad, has TMC2209s too, but a 132 mm radius."""
     if not section(config, "tmc2209 stepper_a"):
         return False
     radius = option_lines(config, "printer", "print_radius")
@@ -364,6 +364,27 @@ def is_v400(config):
         return float(re.split(r"[:=]", radius[0], maxsplit=1)[1].split("#")[0]) >= 145
     except (IndexError, ValueError):
         return False
+
+
+def unsupported(config):
+    """FLSun's Super Racer, or another Speeder Pad printer that isn't a V400:
+    detect_model() would take it for a T1 Pro, whose pins are wrong for it.
+    scripts/legacy_layout.sh refuses the same printers before an install."""
+    if is_v400(config):
+        return False
+    pad = os.path.realpath(CONFIG_DIR).replace(os.sep, "/").endswith(
+        "/klipper_config/printer_1")
+    return pad or bool(section(config, "tmc2209 stepper_a"))
+
+
+def refuse_unsupported():
+    """Stops on a printer DeltaKit has no config for. FLSUN_KLIPPER_MODEL or a
+    printer_upstream.cfg that names its model says otherwise."""
+    if printer_model()[1] != STOCK_CFG:
+        return
+    if unsupported(split_saved(read(STOCK_CFG))[0]):
+        sys.exit("DeltaKit doesn't support this printer yet: it looks like FLSun's "
+                 "Super Racer, or another Speeder Pad printer that isn't a V400")
 
 
 def detect_model():
@@ -422,6 +443,7 @@ def cmd_create():
     if os.path.exists(UPSTREAM_CFG):
         print("%s exists; left as it is" % UPSTREAM_CFG)
         return
+    refuse_unsupported()
     config, saved = split_saved(read(STOCK_CFG))
     saved = repair_saved(saved)[0]
     probe = section(config, "probe")

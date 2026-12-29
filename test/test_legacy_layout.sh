@@ -18,7 +18,7 @@ new_home() {
 v400_home() {   # FLSun's V400 layout, as on Speeder Pad image V1.4
     new_home
     mkdir -p "$HOME/klipper_config/printer_1" "$HOME/klipper_logs" "$HOME/gcode_files/USB-Disk"
-    echo "[mcu]" > "$HOME/klipper_config/printer_1/printer.cfg"
+    cp "$REPO/test/v400/printer.cfg" "$HOME/klipper_config/printer_1/printer.cfg"
     echo '"Flsun-V400"' > "$HOME/klipper_config/printer_1/printername.cfg"
     echo "a.gcode" > "$HOME/gcode_files/a.gcode"
 }
@@ -73,6 +73,42 @@ rm -rf "$HOME"
 new_home
 bash "$LAYOUT" setup klipper > /dev/null 2>&1
 check "refuses when there's no printer.cfg anywhere" [ $? != 0 ]
+rm -rf "$HOME"
+
+# --- Printers DeltaKit has no config for: refused before anything changes -----------
+refused() {   # refused <description>: setup fails, names the printer, changes nothing
+    local before out rc
+    before="$(cd "$HOME" && find . | sort)"
+    out="$(bash "$LAYOUT" setup klipper 2>&1)"; rc=$?
+    check "$1" [ $rc != 0 -a "${out#*Super Racer}" != "$out" -a "$(cd "$HOME" && find . | sort)" = "$before" ]
+}
+SR="$REPO/test/sr/printer.cfg"
+v400_home; P="$HOME/klipper_config/printer_1/printer.cfg"
+cp "$SR" "$P"
+refused "Super Racer on FLSun's layout: refused"
+sed 's/$/\r/' "$SR" > "$P"
+refused "Super Racer with Windows line ends: refused"
+sed 's/tmc2209 /tmc_none /' "$SR" > "$P"
+refused "Super Racer without its TMC2209 sections: refused"
+sed 's/^print_radius: 132/print_radius: 132 # was 150/' "$SR" > "$P"
+refused "a comment after print_radius doesn't count"
+cp "$SR" "$P"
+FLSUN_KLIPPER_MODEL=v400 bash "$LAYOUT" setup klipper > /dev/null 2>&1
+check "FLSUN_KLIPPER_MODEL=v400 skips the refusal" [ $? = 0 ]
+bash "$LAYOUT" remove klipper > /dev/null
+check "remove works on any printer" [ $? = 0 -a ! -e "$HOME/printer_data" ]
+echo "[include flsun_klipper/v400.cfg]" > "$HOME/klipper_config/printer_1/printer_upstream.cfg"
+bash "$LAYOUT" setup klipper > /dev/null 2>&1
+check "a printer already set up as a V400 isn't refused" [ $? = 0 ]
+rm -rf "$HOME"
+new_home; mkdir -p "$HOME/printer_data/config"
+cp "$SR" "$HOME/printer_data/config/printer.cfg"
+refused "Super Racer with its own printer_data: refused"
+for model in . s1 v400; do
+    cp "$REPO/test/$model/printer.cfg" "$HOME/printer_data/config/printer.cfg"
+    bash "$LAYOUT" setup klipper > /dev/null 2>&1
+    check "test/$model/printer.cfg: not refused" [ $? = 0 ]
+done
 rm -rf "$HOME"
 
 # --- switch_klipper.sh: Klipper's socket from Moonraker's config --------------------

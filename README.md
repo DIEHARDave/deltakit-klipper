@@ -207,6 +207,8 @@ On top of the [T1 list](#whats-different) (no ADXL345 on FLSun's mainboard firmw
 
 **Only the stock V400 is covered:** FLSun's Speeder Pad and FLSun's MKS Robin Nano V2 mainboard (STM32F103) with FLSun's firmware. V400s fitted with another board (the GD32F303 "Nano V2.1" clone, MKS Nano V3, BTT SKR 3) have other pins. If you already moved your V400 to mainline Klipper with KIAUH, you don't need this plugin.
 
+**FLSun's Super Racer isn't supported yet,** nor are the Speeder Pad's other printers. The installers stop on them before changing anything. If yours is a V400 and is refused, run the installer with `FLSUN_KLIPPER_MODEL=v400` in front.
+
 **Why it works:** the V400's mainboard runs the same firmware as the T1 Pro and the S1, byte for byte (`v0.10.0-439-gdfa5afdf`), and Klipper takes the pins from the config. Install the plugins in this order: [DeltaKit Moonraker](https://github.com/DIEHARDave/deltakit-moonraker#flsun-v400-speeder-pad) first, then this one. [DeltaKit Updater](https://github.com/DIEHARDave/deltakit-updater#the-v400-speeder-pad) does that by itself.
 
 ### The Speeder Pad's folders
