@@ -13,7 +13,7 @@
 
 > **Parts:** the printers, boards, readers and other gear that go with this project are listed at [projects.die-hard.net/gear](https://projects.die-hard.net/gear) (Amazon affiliate links).
 
-Runs current upstream [Klipper](https://github.com/Klipper3d/klipper) on the **FLSun T1 Pro and the regular (non-Pro) T1**, in place of FLSun's 2022 fork, and updates it from Mainsail's or Fluidd's update manager like any other Klipper. Klipper v0.13 and v0.14 are both supported.
+Runs current upstream [Klipper](https://github.com/Klipper3d/klipper) on the **FLSun T1, S1 and V400** (T1 Pro and S1 Pro too), in place of FLSun's 2022 fork, and updates it from Mainsail's or Fluidd's update manager like any other Klipper. Klipper v0.13 and v0.14 are both supported.
 
 > **FLSun S1 and S1 Pro: EXPERIMENTAL.** The S1 config is made from FLSun's stock S1 files and passes the offline checks, but nobody has run it on an S1 yet. See [FLSun S1 and S1 Pro](#flsun-s1-and-s1-pro-experimental) before installing, and if you run into problems, please report them in an [issue](https://github.com/DIEHARDave/deltakit-klipper/issues). Reports that it works help too.
 
